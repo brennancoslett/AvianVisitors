@@ -24,7 +24,23 @@ static inline double jround(double x) { return floor(x + 0.5); }
  * last bit, which is enough to change a label decision. */
 typedef struct { double hi, lo; } DL;
 static inline DL dl_fast_sum(double a, double b) { double x = a + b, z = x - a; DL r = {x, b - z}; return r; }
+#if PY_VERSION_HEX >= 0x030C0000
+/* CPython 3.12+: the exact product's error term from fma(). */
 static inline DL dl_mul(double x, double y) { double z = x * y; DL r = {z, fma(x, y, -z)}; return r; }
+#else
+/* CPython <= 3.11: Dekker's mul12 with a Veltkamp split. */
+static inline DL dl_split(double x) {
+    double t = x * 134217729.0, hi = t - (t - x);
+    DL r = {hi, x - hi};
+    return r;
+}
+static inline DL dl_mul(double x, double y) {
+    DL xx = dl_split(x), yy = dl_split(y);
+    double p = xx.hi * yy.hi, q = xx.hi * yy.lo + xx.lo * yy.hi, z = p + q;
+    DL r = {z, p - z + q + xx.lo * yy.lo};
+    return r;
+}
+#endif
 
 static double py_hypot(double x, double y) {
     x = fabs(x);
