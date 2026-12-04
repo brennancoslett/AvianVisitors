@@ -73,6 +73,9 @@ EOF
 # Load spidev with the other early modules, so /dev/spidev0.0 exists as soon
 # as the root file system is up instead of whenever udev gets to it.
 printf 'spi_bcm2835\nspidev\n' > /etc/modules-load.d/birdframe-spidev.conf
+# Same for the Wi-Fi driver: left to udev it loads ~30 s into a Pi Zero W
+# boot, and nothing can join the network until wlan0 exists.
+printf 'brcmfmac\n' > /etc/modules-load.d/birdframe-wifi.conf
 
 # Frame units: the early card, sooner first check, priorities.
 install -m 0644 "$HERE/birdframe-card.service" /etc/systemd/system/birdframe-card.service

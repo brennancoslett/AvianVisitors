@@ -82,7 +82,7 @@ cat > /usr/local/sbin/birdframe-net-revert <<'SH'
 # Restore NetworkManager (undo use-networkd.sh) and reboot.
 systemctl disable systemd-networkd.service systemd-networkd.socket systemd-networkd-wait-online.service \
   wpa_supplicant@wlan0.service
-systemctl unmask NetworkManager.service
+systemctl unmask NetworkManager.service systemd-network-generator.service
 systemctl enable NetworkManager.service NetworkManager-wait-online.service wpa_supplicant.service
 systemctl disable birdframe-net-guard.service
 sync
@@ -103,6 +103,8 @@ systemctl enable birdframe-net-guard.service
 systemctl disable NetworkManager.service NetworkManager-wait-online.service NetworkManager-dispatcher.service \
   wpa_supplicant.service
 systemctl mask NetworkManager.service
+# networkd's helper for network settings on the kernel command line (unused, ~4 s at boot)
+systemctl mask systemd-network-generator.service
 systemctl enable systemd-networkd.service systemd-networkd-wait-online.service systemd-resolved.service \
   wpa_supplicant@wlan0.service
 echo "switched to systemd-networkd; reboot to apply, then confirm within 8 minutes (see the top of this script)"
