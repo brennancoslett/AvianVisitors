@@ -189,3 +189,50 @@ class OutlineTests(unittest.TestCase):
         self.assertEqual(rimmed.getpixel((8, 20)), (26, 22, 18))     # just outside the edge
         self.assertEqual(rimmed.getpixel((20, 20)), (240, 220, 80))  # the bird itself unchanged
         self.assertEqual(rimmed.getpixel((5, 20)), (252, 252, 251))  # no further than `width`
+
+
+class BootStatusTests(unittest.TestCase):
+    def setUp(self):
+        import tempfile
+        import display
+        self.display = display
+        display.configure_panel("e673")
+        self.addCleanup(display.configure_panel, "")
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.cfg = dict(display.DEFAULTS, panel="e673", opening=0.89, cache=self.tmp.name,
+                        state=os.path.join(self.tmp.name, "state.json"))
+        self.boot = os.path.join(self.tmp.name, "boot_id_src")
+
+    def _set_boot(self, value):
+        with open(self.boot, "w") as f:
+            f.write(value + "\n")
+
+    def test_first_run_this_boot_fires_once_per_boot(self):
+        self._set_boot("aaa")
+        self.assertTrue(self.display.first_run_this_boot(self.cfg, self.boot))
+        self.assertFalse(self.display.first_run_this_boot(self.cfg, self.boot))
+        self._set_boot("bbb")
+        self.assertTrue(self.display.first_run_this_boot(self.cfg, self.boot))
+
+    def test_online_boot_shows_one_card_and_clears_the_signature(self):
+        self.display.save_state(self.cfg["state"], "abc", 5)
+        cards = []
+        ok = self.display.boot_sequence(self.cfg, online=lambda: True, clock_synced=lambda: True,
+                                        sleep=lambda s: None, push=lambda img, *a: cards.append(img.size))
+        self.assertTrue(ok)
+        self.assertEqual(cards, [(self.display.PANEL_W, self.display.PANEL_H)])
+        self.assertIsNone(self.display.load_state(self.cfg["state"])["signature"])
+
+    def test_offline_boot_gives_up_in_time_with_the_no_internet_card(self):
+        now = [0.0]
+
+        def sleep(s):
+            now[0] += s
+        cards = []
+        ok = self.display.boot_sequence(self.cfg, online=lambda: False, clock_synced=lambda: True,
+                                        sleep=sleep, monotonic=lambda: now[0],
+                                        push=lambda img, *a: cards.append(img))
+        self.assertFalse(ok)
+        self.assertEqual(len(cards), 2)
+        self.assertLessEqual(now[0], self.display.BOOT_ONLINE_WAIT + 10)

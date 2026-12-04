@@ -91,6 +91,7 @@ DEFAULTS = {
     "content_align": "center",  # "top" pins the title + collage to the top of the opening
     "updated_stamp": "",    # strftime format for a "last updated" line under the collage; "" = off
     "updated_stamp_px": 0,  # its size in panel px; 0 = fit the mat margin
+    "boot_status": False,   # first run after a boot: show "Starting up", wait for the internet, redraw
     "quiet_start": 0, "quiet_end": 0,    # 0/0 = no quiet hours
     "heal_hours": 24,
     "state": "~/.birdframe/state.json",
@@ -434,6 +435,87 @@ def save_state(path, sig, when):
     os.replace(tmp, path)  # atomic: a power cut can't leave a half-written file
 
 
+# --- boot status ---------------------------------------------------------------
+# With boot_status on, the timer's first run after each boot (OnBootSec) shows
+# a "Starting up" card, waits for the internet and the clock, then redraws the
+# birds even if they haven't changed. It has to fit the service's 300 s
+# TimeoutStartSec: a card push is ~40 s and a render ~90 s on a Pi Zero W.
+BOOT_ONLINE_WAIT = 150     # seconds to wait for the internet before "No internet yet"
+BOOT_PROBE = "https://app.birdweather.com/"
+
+
+def first_run_this_boot(cfg, boot_id_path="/proc/sys/kernel/random/boot_id"):
+    """True once per boot: compares the kernel's boot ID with the last one seen."""
+    try:
+        with open(boot_id_path) as f:
+            current = f.read().strip()
+    except OSError:
+        return False
+    seen_path = os.path.join(os.path.expanduser(cfg["cache"]), "boot_id")
+    try:
+        with open(seen_path) as f:
+            if f.read().strip() == current:
+                return False
+    except OSError:
+        pass
+    os.makedirs(os.path.dirname(seen_path), exist_ok=True)
+    with open(seen_path, "w") as f:
+        f.write(current + "\n")
+    return True
+
+
+def _online(timeout=15):
+    try:
+        urllib.request.urlopen(urllib.request.Request(BOOT_PROBE, method="HEAD"), timeout=timeout).close()
+        return True
+    except Exception:
+        return False
+
+
+def _clock_synced():
+    try:
+        import subprocess
+        out = subprocess.run(["timedatectl", "show", "-p", "NTPSynchronized", "--value"],
+                             capture_output=True, text=True, timeout=10).stdout.strip()
+        return out != "no"          # "yes", or no timedatectl at all: don't wait
+    except Exception:
+        return True
+
+
+def show_status(cfg, kind, title, body, push=None):
+    """Put a status card on the panel. Clears the saved signature so the next
+    successful check redraws the birds instead of leaving the card up."""
+    from status_card import card
+    img = card(kind, title, body, (PANEL_W, PANEL_H), opening_size(cfg["opening"]))
+    try:
+        (push or push_panel)(img, cfg["rotate"], cfg["saturation"], cfg.get("panel", ""))
+    except Exception as e:
+        print(f"status card failed: {e}", file=sys.stderr)
+        return
+    state = load_state(cfg["state"])
+    save_state(cfg["state"], None, state.get("last_refresh", 0))
+
+
+def boot_sequence(cfg, *, online=_online, clock_synced=_clock_synced, sleep=time.sleep,
+                  monotonic=time.monotonic, push=None):
+    """Returns True once online (go on and redraw), False if it gave up."""
+    show_status(cfg, "info", "Starting up",
+                "Hello! The bird frame is starting up. Today's birds appear here in a few minutes.", push)
+    t0 = monotonic()
+    while not online():
+        if monotonic() - t0 >= BOOT_ONLINE_WAIT:
+            show_status(cfg, "error", "No internet yet",
+                        "The frame can't get online. Check that the Wi-Fi router is on and has a 2.4 GHz "
+                        "network. It keeps trying every 15 minutes and shows the birds once it's back.", push)
+            return False
+        sleep(10)
+    for _ in range(12):             # no clock on a Pi: let NTP set it before the "Updated" stamp
+        if clock_synced():
+            break
+        sleep(5)
+    return True
+
+
 def in_quiet_hours(cfg, hour):
     s, e = cfg["quiet_start"], cfg["quiet_end"]
     if s == e:
@@ -634,10 +716,17 @@ def main():
     except OSError:
         print("another render is in progress; skipping")
         return 0
+    force = args.force
+    if cfg.get("boot_status") and not args.preview and first_run_this_boot(cfg):
+        print("first run since boot: start-up card")
+        if not boot_sequence(cfg):
+            print("offline; showing the no-internet card")
+            return 0
+        force = True
     succeeded = run(
         cfg,
         preview=args.preview,
-        force=args.force,
+        force=force,
         use_signature=not args.no_signature,
         mat_box=args.mat_box,
     )
