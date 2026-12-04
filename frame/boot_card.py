@@ -130,9 +130,9 @@ def main():
     if not cfg.get("boot_status"):
         return 0
     bin_path, _ = _paths(cfg["cache"])
-    if not os.path.exists("/dev/spidev0.0"):           # don't wait for systemd-modules-load
-        import subprocess
-        subprocess.run(["/usr/sbin/modprobe", "spidev"], capture_output=True)
+    if not os.path.exists("/dev/spidev0.0"):           # don't wait for udev or systemd-modules-load:
+        import subprocess                               # the SPI controller and spidev are both modules
+        subprocess.run(["/usr/sbin/modprobe", "-a", "spi_bcm2835", "spidev"], capture_output=True)
     for _ in range(100):
         if os.path.exists("/dev/spidev0.0"):
             break

@@ -57,7 +57,7 @@ blacklist snd_bcm2835
 EOF
 # Load spidev with the other early modules, so /dev/spidev0.0 exists as soon
 # as the root file system is up instead of whenever udev gets to it.
-echo spidev > /etc/modules-load.d/birdframe-spidev.conf
+printf 'spi_bcm2835\nspidev\n' > /etc/modules-load.d/birdframe-spidev.conf
 
 # Frame units: the early card, sooner first check, priorities.
 install -m 0644 "$HERE/birdframe-card.service" /etc/systemd/system/birdframe-card.service
