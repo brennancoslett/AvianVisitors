@@ -56,7 +56,7 @@ opening = 0.7071       # opening height as a panel fraction; raise toward 0.98 f
 # For a 4x6 mat (window about 94 x 143 mm, nearly the whole panel) instead:
 # opening = 0.89
 # collage_box = "tall46"   # a deeper collage box shaped for that window
-# title_frac = 0.09
+# title_frac = 0.10
 # gap_frac = 0.035
 # bw_birds = 12           # top BirdWeather species to draw (default 10)
 # label_min_px = 14       # smallest bird-name size in CSS px (default 11); bigger reads better on the panel
@@ -65,6 +65,7 @@ opening = 0.7071       # opening height as a panel fraction; raise toward 0.98 f
 # collage_frac = 0.66  # collage width, fraction of the opening width
 # gap_frac = 0.1       # title-to-collage gap, fraction of the opening height
 # updated_stamp = "Updated %b %-d, %-I:%M %p"   # small "last updated" line under the collage (strftime; "" = off)
+# updated_stamp_px = 22  # its size in panel px (0 = fit the mat margin)
 
 # --- Refresh cadence --------------------------------------------------------
 # The panel refreshes only when the species set or a count bracket changes,

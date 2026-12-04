@@ -130,6 +130,16 @@ class UpdatedStampTests(unittest.TestCase):
         self.assertGreater(diff[0], 0)
         self.assertLess(diff[2], self.display.PANEL_W)
 
+    def test_stamp_px_sets_the_size(self):
+        from PIL import ImageChops, Image
+
+        def height(px):
+            img = self._panel()
+            self.display.draw_updated_stamp(img, "Updated %b %-d", 0.89, 0.08, 1796413088, px)
+            bb = ImageChops.difference(img, Image.new("RGB", img.size, (252, 252, 251))).getbbox()
+            return bb[3] - bb[1]
+        self.assertGreater(height(22), height(14))
+
 
 class ContentAlignTests(unittest.TestCase):
     def setUp(self):

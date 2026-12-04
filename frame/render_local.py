@@ -51,7 +51,11 @@ BOXES = {
     "tall": {"vw": 440, "collage": (17.0, 186.5, 406, 500), "eyebrow_top": 104.5, "headline_top": 127.5},
     # The 4x6" mat's window (about 94 x 143 mm) is taller for its width than the
     # 3.5x5"'s, so the same width gets a deeper box to pack into.
-    "tall46": {"vw": 440, "collage": (17.0, 186.5, 406, 560), "eyebrow_top": 104.5, "headline_top": 127.5},
+    # Its small "Avian Visitors" line is also set larger and in the headline's
+    # ink (the brown only dithers on the panel), with the headline moved down
+    # to keep the eyebrow's line gap.
+    "tall46": {"vw": 440, "collage": (17.0, 186.5, 406, 560), "eyebrow_top": 104.5, "headline_top": 136.0,
+               "eyebrow_px": 24, "eyebrow_color": (26, 22, 18)},
 }
 VW, VH, DSF = 600, 800, 2
 COLLAGE_X, COLLAGE_Y, COLLAGE_W, COLLAGE_H = BOXES["classic"]["collage"]
@@ -503,7 +507,13 @@ def render(out, species, *, title="Avian Visitors", subtitle="Heard Today", rng=
     size = (vw * DSF, VH * DSF)
     overlay = Image.new("RGBA", size, (0, 0, 0, 0))
     if title:
-        _draw_line(overlay, title, EYEBROW, geo["eyebrow_top"] + 1.5, style="italic", center_x=vw / 2)
+        eyebrow = EYEBROW
+        if "eyebrow_px" in geo:  # same face, scaled: the 0.06em tracking and line height follow the size
+            k = geo["eyebrow_px"] / EYEBROW["px"]
+            eyebrow = {**EYEBROW, "px": geo["eyebrow_px"], "box": EYEBROW["box"] * k,
+                       "line": EYEBROW["line"] * k, "spacing": EYEBROW["spacing"] * k,
+                       "color": geo.get("eyebrow_color", EYEBROW["color"])}
+        _draw_line(overlay, title, eyebrow, geo["eyebrow_top"] + 1.5, style="italic", center_x=vw / 2)
     if subtitle:
         _draw_line(overlay, subtitle.upper(), HEADLINE, geo["headline_top"], style="bold", center_x=vw / 2)
     images = []
