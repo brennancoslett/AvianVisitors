@@ -579,10 +579,9 @@ def render(out, species, *, title="Avian Visitors", subtitle="Heard Today", rng=
             spec = {**EMPTY, "box": text_h}
             _draw_line(overlay, empty_text, spec, top + nh + EMPTY["gap"] - 2, style="mono",  # -2: measured
                        center_x=vw / 2)
-    png = capture_art.compose_capture(overlay, images, size, PAPER)
+    composed = capture_art.compose_image(overlay, images, size, PAPER)
     tmp = out + ".tmp"
-    with open(tmp, "wb") as f:
-        f.write(png)
+    composed.save(tmp, "PNG", compress_level=1)     # read back locally; max compression cost ~1.5 s on a Zero W
     os.replace(tmp, out)
     if log:
         log(f"local render: {len(tiles)} birds{' with names' if names else ''}, "

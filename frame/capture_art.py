@@ -90,6 +90,15 @@ def decode_capture_image(data: bytes) -> Image.Image:
 
 def compose_capture(overlay: Image.Image, images: list, size: tuple, paper: tuple) -> bytes:
     """Paint one verified asset at a time, then the browser's transparent type."""
+    canvas = compose_image(overlay, images, size, paper)
+    output = io.BytesIO()
+    canvas.save(output, "PNG")
+    canvas.close()
+    return output.getvalue()
+
+
+def compose_image(overlay: Image.Image, images: list, size: tuple, paper: tuple) -> Image.Image:
+    """compose_capture() without the PNG encoding: the composed RGB image."""
     if (len(size) != 2 or any(not isinstance(n, int) or n <= 0 for n in size)
             or size[0] * size[1] > MAX_OUTPUT_PIXELS or overlay.size != size
             or overlay.mode != "RGBA" or len(images) > MAX_IMAGES
@@ -153,7 +162,6 @@ def compose_capture(overlay: Image.Image, images: list, size: tuple, paper: tupl
                     layer.close()
                 canvas.alpha_composite(art, origin)
     canvas.alpha_composite(overlay)
-    output = io.BytesIO()
-    canvas.convert("RGB").save(output, "PNG")
+    rgb = canvas.convert("RGB")
     canvas.close()
-    return output.getvalue()
+    return rgb

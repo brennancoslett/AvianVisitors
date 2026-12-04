@@ -19,6 +19,37 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SOURCE = os.path.join(HERE, "native", "framefast.c")
 
 
+def _compile(lib, cache, suffix):
+    """Build SOURCE into lib; True on success. Removes builds of older sources."""
+    include = sysconfig.get_paths().get("include", "")
+    if not os.path.exists(os.path.join(include, "Python.h")):
+        return False
+    cc = shlex.split(sysconfig.get_config_var("CC") or "cc")
+    os.makedirs(cache, exist_ok=True)
+    tmp = f"{lib}.{os.getpid()}.tmp"
+    cmd = cc + ["-O2", "-shared", "-fPIC", "-std=gnu99", f"-I{include}", SOURCE, "-o", tmp, "-lm"]
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+    except (OSError, subprocess.SubprocessError):
+        r = None
+    if r is None or r.returncode != 0:
+        if r is not None and r.stderr:
+            print(f"native renderer build failed; using Python:\n{r.stderr[-2000:]}", file=sys.stderr)
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        return False
+    os.replace(tmp, lib)
+    for old in os.listdir(cache):            # earlier builds of other source versions
+        if old.startswith("framefast-") and old.endswith(suffix) and old != os.path.basename(lib):
+            try:
+                os.unlink(os.path.join(cache, old))
+            except OSError:
+                pass
+    return True
+
+
 def _build_and_load():
     if os.environ.get("AVIAN_NO_NATIVE"):
         return None
@@ -31,27 +62,8 @@ def _build_and_load():
     tag = hashlib.sha256(src + suffix.encode() + sys.version.encode()).hexdigest()[:12]
     cache = os.environ.get("AVIAN_NATIVE_CACHE") or os.path.join(os.path.expanduser("~"), ".cache", "avian-frame")
     lib = os.path.join(cache, f"framefast-{tag}{suffix}")
-    if not os.path.exists(lib):
-        include = sysconfig.get_paths().get("include", "")
-        if not os.path.exists(os.path.join(include, "Python.h")):
-            return None
-        cc = shlex.split(sysconfig.get_config_var("CC") or "cc")
-        os.makedirs(cache, exist_ok=True)
-        tmp = f"{lib}.{os.getpid()}.tmp"
-        cmd = cc + ["-O2", "-shared", "-fPIC", "-std=gnu99", f"-I{include}", SOURCE, "-o", tmp, "-lm"]
-        try:
-            r = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
-        except (OSError, subprocess.SubprocessError):
-            r = None
-        if r is None or r.returncode != 0:
-            if r is not None and r.stderr:
-                print(f"native renderer build failed; using Python:\n{r.stderr[-2000:]}", file=sys.stderr)
-            try:
-                os.unlink(tmp)
-            except OSError:
-                pass
-            return None
-        os.replace(tmp, lib)
+    if not os.path.exists(lib) and not _compile(lib, cache, suffix):
+        return None
     try:
         spec = importlib.util.spec_from_file_location("framefast", lib)
         mod = importlib.util.module_from_spec(spec)
