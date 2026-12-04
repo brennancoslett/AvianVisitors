@@ -60,15 +60,24 @@ def addresses():
 
 
 def wifi_name():
+    """The connected network's name, from NetworkManager or (systemd-networkd
+    frames) wpa_supplicant."""
     try:
         out = subprocess.run(["nmcli", "-t", "-f", "ACTIVE,SSID", "dev", "wifi"],
                              capture_output=True, text=True, timeout=10).stdout
+        for line in out.splitlines():
+            active, _, ssid = line.partition(":")
+            if active == "yes":
+                return ssid.replace("\\:", ":")
     except (OSError, subprocess.SubprocessError):
-        return ""
-    for line in out.splitlines():
-        active, _, ssid = line.partition(":")
-        if active == "yes":
-            return ssid.replace("\\:", ":")
+        pass
+    try:
+        out = subprocess.run(["wpa_cli", "-i", "wlan0", "status"], capture_output=True, text=True, timeout=10).stdout
+        for line in out.splitlines():
+            if line.startswith("ssid="):
+                return line[5:]
+    except (OSError, subprocess.SubprocessError):
+        pass
     return ""
 
 
