@@ -154,6 +154,6 @@ def compose_capture(overlay: Image.Image, images: list, size: tuple, paper: tupl
                 canvas.alpha_composite(art, origin)
     canvas.alpha_composite(overlay)
     output = io.BytesIO()
-    canvas.convert("RGB").save(output, "PNG", compress_level=1)   # fast: it is re-read locally
+    canvas.convert("RGB").save(output, "PNG")
     canvas.close()
     return output.getvalue()
