@@ -92,6 +92,8 @@ DEFAULTS = {
     "updated_stamp": "",    # strftime format for a "last updated" line under the collage; "" = off
     "updated_stamp_px": 0,  # its size in panel px; 0 = fit the mat margin
     "boot_status": False,   # first run after a boot: show "Starting up", wait for the internet, redraw
+    "panel_speed": "",      # Inky refresh for the birds: "normal", "medium", "fast" ("" = the library's)
+    "card_speed": "fast",   # refresh for status cards: mostly black and white, so fast loses nothing
     "quiet_start": 0, "quiet_end": 0,    # 0/0 = no quiet hours
     "heal_hours": 24,
     "state": "~/.birdframe/state.json",
@@ -386,7 +388,7 @@ def _draw_mat_box(img, opening):
 
 
 # --- hardware ---------------------------------------------------------------
-def push_panel(img, rotate, saturation, panel=""):
+def push_panel(img, rotate, saturation, panel="", speed="", region=None):
     """Rotate to the panel's landscape buffer and push. Lazy import so this
     module still loads on a machine without the Inky library."""
     if rotate not in (90, 270):
@@ -397,7 +399,10 @@ def push_panel(img, rotate, saturation, panel=""):
         dev = Inky(resolution=(1600, 1200))
     elif panel == "e673":
         from inky.inky_e673 import Inky
-        dev = Inky(resolution=(800, 480))
+        # The 2025 7.3" refreshes in ~32 s at NORMAL, ~24 s at MEDIUM and ~16 s at FAST;
+        # the faster ones trade a little blue/green saturation.
+        rate = getattr(Inky, str(speed).upper(), None) if speed else None
+        dev = Inky(resolution=(800, 480), **({"speed": rate} if rate is not None else {}))
     elif panel == "ac073tc1a":
         from inky.inky_ac073tc1a import Inky
         dev = Inky(resolution=(800, 480))
@@ -412,6 +417,8 @@ def push_panel(img, rotate, saturation, panel=""):
         buf = buf.resize((dev.width, dev.height), Image.LANCZOS)
     kw = {"saturation": saturation} if "saturation" in inspect.signature(dev.set_image).parameters else {}
     dev.set_image(buf, **kw)
+    if region and hasattr(dev, "set_region"):    # refresh only this (x, y, w, h) of the rotated image
+        dev.set_region(*region)
     dev.show()
 
 
@@ -500,13 +507,44 @@ def show_status(cfg, kind, title, body, push=None):
     from status_card import card
     img = card(kind, title, body, (PANEL_W, PANEL_H), opening_size(cfg["opening"]))
     try:
-        (push or push_panel)(img, cfg["rotate"], cfg["saturation"], cfg.get("panel", ""))
+        (push or push_panel)(img, cfg["rotate"], cfg["saturation"], cfg.get("panel", ""),
+                             speed=cfg.get("card_speed", "fast"))
     except Exception as e:
         print(f"status card failed: {e}", file=sys.stderr)
         return
     save_panel_copy(cfg, img)
     state = load_state(cfg["state"])
     save_state(cfg["state"], None, state.get("last_refresh", 0))
+
+
+def changed_region(before, after, rotate, pad=6):
+    """(x, y, w, h) of the pixels that differ, in the panel's rotated frame."""
+    a, b = before.rotate(rotate, expand=True), after.rotate(rotate, expand=True)
+    box = ImageChops.difference(a, b).getbbox()
+    if not box:
+        return None
+    x0, y0 = max(0, box[0] - pad), max(0, box[1] - pad)
+    x1, y1 = min(a.width, box[2] + pad), min(a.height, box[3] + pad)
+    return x0, y0, x1 - x0, y1 - y0
+
+
+def boot_connected(cfg, push=None, footer=None):
+    """Once online, refresh just the start-up card's footer (Wi-Fi, Tailscale,
+    "drawing today's birds") instead of the whole panel."""
+    import boot_card
+    from status_card import connected_footer
+    before = boot_card.card_image(cfg)
+    after = boot_card.card_image(cfg, footer=footer or connected_footer())
+    region = changed_region(before, after, cfg["rotate"])
+    if region is None:
+        return
+    try:
+        (push or push_panel)(after, cfg["rotate"], cfg["saturation"], cfg.get("panel", ""),
+                             speed=cfg.get("card_speed", "fast"), region=region)
+    except Exception as e:
+        print(f"connected footer failed: {e}", file=sys.stderr)
+        return
+    save_panel_copy(cfg, after)
 
 
 def boot_sequence(cfg, *, online=_online, clock_synced=_clock_synced, sleep=time.sleep,
@@ -519,6 +557,7 @@ def boot_sequence(cfg, *, online=_online, clock_synced=_clock_synced, sleep=time
         show_status(cfg, "info", "Starting up",
                     "Hello! The bird frame is starting up. Today's birds appear here in a few minutes.", push)
     t0 = monotonic()
+    early_card = os.path.exists(card_marker)
     while not online():
         if monotonic() - t0 >= BOOT_ONLINE_WAIT:
             show_status(cfg, "error", "No internet yet",
@@ -526,6 +565,8 @@ def boot_sequence(cfg, *, online=_online, clock_synced=_clock_synced, sleep=time
                         "network. It keeps trying every 15 minutes and shows the birds once it's back.", push)
             return False
         sleep(10)
+    if early_card and cfg.get("panel") == "e673":
+        boot_connected(cfg, push)
     for _ in range(12):             # no clock on a Pi: let NTP set it before the "Updated" stamp
         if clock_synced():
             break
@@ -677,7 +718,7 @@ def run(cfg, preview=None, force=False, use_signature=True, mat_box=False):
         print(f"wrote preview {preview}")
         return True
     try:
-        push_panel(img, cfg["rotate"], cfg["saturation"], cfg.get("panel", ""))
+        push_panel(img, cfg["rotate"], cfg["saturation"], cfg.get("panel", ""), speed=cfg.get("panel_speed", ""))
     except Exception as e:
         print(f"panel push failed: {e}", file=sys.stderr)
         return False

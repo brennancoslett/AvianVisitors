@@ -59,6 +59,31 @@ def addresses():
     return out
 
 
+def wifi_name():
+    try:
+        out = subprocess.run(["nmcli", "-t", "-f", "ACTIVE,SSID", "dev", "wifi"],
+                             capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    for line in out.splitlines():
+        active, _, ssid = line.partition(":")
+        if active == "yes":
+            return ssid.replace("\\:", ":")
+    return ""
+
+
+def connected_footer():
+    """The start-up card's footer once the frame is online."""
+    lines = [socket.gethostname()]
+    ssid, addrs = wifi_name(), addresses()
+    wifi = next((a for a in addrs if a.startswith("Wi-Fi")), "")
+    if ssid or wifi:
+        lines.append(f"Wi-Fi {ssid} · {wifi[6:]}" if wifi else f"Wi-Fi {ssid}")
+    lines += [a for a in addrs if a.startswith("Tailscale")]
+    lines.append("Online. Drawing today's birds…")
+    return lines
+
+
 def card(kind, title, body, size, window, footer=None):
     """A portrait card `size` (w, h) with its text inside `window` (w, h), centred."""
     w, h = size

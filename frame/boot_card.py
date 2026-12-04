@@ -44,6 +44,16 @@ def _key(cfg):
     return hashlib.sha256(json.dumps(parts).encode()).hexdigest()[:16]
 
 
+def card_image(cfg, footer=None):
+    """The start-up card as display.py lays it out (portrait, before rotation).
+    The default footer is just the hostname: at boot there are no addresses or
+    a trustworthy clock yet."""
+    import display
+    from status_card import card
+    return card("info", TITLE, BODY, (display.PANEL_W, display.PANEL_H), display.opening_size(cfg["opening"]),
+                footer=footer or [socket.gethostname()])
+
+
 def ensure_built(cfg):
     """Render the card into the panel's packed frame-memory bytes if the saved
     copy is missing or out of date. Run from display.py, where numpy and the
@@ -56,12 +66,9 @@ def ensure_built(cfg):
                 return False
     except (OSError, ValueError):
         pass
-    import display
-    from status_card import card
     if cfg.get("panel") != "e673":
         return False                    # the fast path speaks the 7.3" Spectra 6 (E673) only
-    img = card("info", TITLE, BODY, (display.PANEL_W, display.PANEL_H), display.opening_size(cfg["opening"]),
-               footer=[socket.gethostname()])          # no addresses or trustworthy clock yet at boot
+    img = card_image(cfg)
     from inky.inky_e673 import Inky
     dev = Inky(resolution=(800, 480))
     dev.set_image(img.rotate(cfg["rotate"], expand=True), saturation=cfg["saturation"])
@@ -100,11 +107,13 @@ def _driver():
     return mod
 
 
-def fast_show(data):
+def fast_show(data, speed_name="fast"):
     mod = _driver()
     import inspect
     dev = mod.Inky.__new__(mod.Inky)                    # skip __init__: it reads the EEPROM and allocates with numpy
-    speed = inspect.signature(mod.Inky.__init__).parameters["speed"].default   # the library's default refresh
+    speed = getattr(mod.Inky, str(speed_name).upper(), None)    # FAST: ~16 s instead of ~32 s on this panel
+    if speed is None:
+        speed = inspect.signature(mod.Inky.__init__).parameters["speed"].default
     dev._spi_bus = None
     dev._gpio = None
     dev._gpio_setup = False
@@ -118,7 +127,7 @@ def fast_show(data):
 
 def _config(path):
     import tomllib
-    cfg = {"cache": "~/.birdframe", "boot_status": False}
+    cfg = {"cache": "~/.birdframe", "boot_status": False, "card_speed": "fast"}
     with open(path, "rb") as f:
         cfg.update(tomllib.load(f))
     return cfg
@@ -146,16 +155,14 @@ def main():
     pushed = time.monotonic()
     if os.path.exists(bin_path):
         with open(bin_path, "rb") as f:
-            fast_show(f.read())
+            fast_show(f.read(), cfg.get("card_speed", "fast"))
     else:                                               # first boot: no saved card yet, take the slow path
         sys.path.insert(0, HERE)
         import display
-        from status_card import card
         full = display.load_config(config)
         display.configure_panel(full.get("panel", ""))
-        img = card("info", TITLE, BODY, (display.PANEL_W, display.PANEL_H), display.opening_size(full["opening"]),
-                   footer=[socket.gethostname()])
-        display.push_panel(img, full["rotate"], full["saturation"], full.get("panel", ""))
+        display.push_panel(card_image(full), full["rotate"], full["saturation"], full.get("panel", ""),
+                           speed=full.get("card_speed", "fast"))
     os.makedirs(os.path.dirname(MARKER), mode=0o755, exist_ok=True)
     with open(MARKER, "w") as f:                        # push started, then refresh finished (s since boot)
         f.write(f"{pushed:.1f} {time.monotonic():.1f}\n")

@@ -219,7 +219,7 @@ class BootStatusTests(unittest.TestCase):
         self.display.save_state(self.cfg["state"], "abc", 5)
         cards = []
         ok = self.display.boot_sequence(self.cfg, online=lambda: True, clock_synced=lambda: True,
-                                        sleep=lambda s: None, push=lambda img, *a: cards.append(img.size))
+                                        sleep=lambda s: None, push=lambda img, *a, **k: cards.append(img.size))
         self.assertTrue(ok)
         self.assertEqual(cards, [(self.display.PANEL_W, self.display.PANEL_H)])
         self.assertIsNone(self.display.load_state(self.cfg["state"])["signature"])
@@ -232,7 +232,7 @@ class BootStatusTests(unittest.TestCase):
         cards = []
         ok = self.display.boot_sequence(self.cfg, online=lambda: False, clock_synced=lambda: True,
                                         sleep=sleep, monotonic=lambda: now[0],
-                                        push=lambda img, *a: cards.append(img))
+                                        push=lambda img, *a, **k: cards.append(img))
         self.assertFalse(ok)
         self.assertEqual(len(cards), 2)
         self.assertLessEqual(now[0], self.display.BOOT_ONLINE_WAIT + 10)
@@ -249,3 +249,23 @@ class BootStatusTests(unittest.TestCase):
         self.assertTrue(ok)
         self.assertEqual(cards, [])
         self.assertIsNone(self.display.load_state(self.cfg["state"])["signature"])
+
+
+class ConnectedFooterTests(unittest.TestCase):
+    def setUp(self):
+        import display
+        self.display = display
+        display.configure_panel("e673")
+        self.addCleanup(display.configure_panel, "")
+        self.cfg = dict(display.DEFAULTS, panel="e673", opening=0.89, rotate=90)
+
+    def test_only_the_footer_is_refreshed_and_at_card_speed(self):
+        pushes = []
+        self.display.boot_connected(
+            dict(self.cfg, cache=os.path.join(os.path.dirname(__file__), ".no-cache")),
+            push=lambda img, *a, **k: pushes.append(k),
+            footer=["birdpic", "Wi-Fi Home · 192.168.1.5", "Tailscale 100.1.2.3", "Online. Drawing today's birds…"])
+        self.assertEqual(len(pushes), 1)
+        x, y, w, h = pushes[0]["region"]
+        self.assertEqual(pushes[0]["speed"], "fast")
+        self.assertLess(w * h, 800 * 480 * 0.25)        # a strip, not the panel
