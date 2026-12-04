@@ -34,6 +34,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 import capture_art
+import shapecache
 
 try:                                   # C versions of the hot loops (native/framefast.c); None = Python
     from native import fast as _fast
@@ -111,13 +112,17 @@ class Mask:
         raw = np.frombuffer(base64.b64decode(rec["bits"]), dtype=np.uint8)
         bits = np.unpackbits(raw)[: self.w * self.h].reshape(self.h, self.w)
         self.bits = bits
-        runs = []
-        for y in range(self.h):
-            row = np.concatenate(([0], bits[y], [0])).astype(np.int8)
-            d = np.diff(row)
-            for a, b in zip(np.flatnonzero(d == 1), np.flatnonzero(d == -1)):
-                runs.append((a, b, y))          # cells a..b-1 in row y
-        r = np.array(runs, dtype=np.float64).reshape(-1, 3)
+        self.key = shapecache.key(rec)
+        r = shapecache.get(self.key, "runs")
+        if r is None:
+            runs = []
+            for y in range(self.h):
+                row = np.concatenate(([0], bits[y], [0])).astype(np.int8)
+                d = np.diff(row)
+                for a, b in zip(np.flatnonzero(d == 1), np.flatnonzero(d == -1)):
+                    runs.append((a, b, y))          # cells a..b-1 in row y
+            r = np.array(runs, dtype=np.float64).reshape(-1, 3)
+            shapecache.put(self.key, "runs", r)
         self.xa, self.xb, self.y = r[:, 0], r[:, 1], r[:, 2]   # xb is exclusive (= last + 1)
         # (xa, xb, y, 0) rows for the C collision helper
         self.boxes = np.ascontiguousarray(np.column_stack([r, np.zeros(len(r))]), dtype=np.float64)
@@ -285,7 +290,9 @@ def _tiles(species, dims, masks, rng, count_exp):
             n = 1.0
         if not n or math.isnan(n):
             n = 1.0
-        tiles.append({"mask": cache.setdefault(slug, Mask(masks[slug])), "data": s, "pose": pose,
+        if slug not in cache:           # (setdefault would build the Mask even when cached)
+            cache[slug] = Mask(masks[slug])
+        tiles.append({"mask": cache[slug], "data": s, "pose": pose,
                       "slug": slug, "ar": d[0] / d[1] if d else 1.4, "score": max(1.0, n) ** count_exp})
     return tiles
 
@@ -527,6 +534,7 @@ def render(out, species, *, title="Avian Visitors", subtitle="Heard Today", rng=
     masks = _read_json(masks_path or os.path.join(FRONTEND, "masks.json"))
     cache_dir = cache_dir or os.path.expanduser("~/.birdframe/cutouts")
     tiles = layout(floor_counts(species), dims, masks, rng=rng, W=cw, H=ch, names=names)
+    shapecache.save()
     t_layout = time.monotonic() - t0
 
     size = (vw * DSF, VH * DSF)

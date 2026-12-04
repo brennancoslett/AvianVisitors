@@ -330,6 +330,137 @@ done:
     return ret;
 }
 
+/* A Python sequence of (x, y) pairs into a malloc'd double array (2n). */
+static double *read_pts(PyObject *seq, Py_ssize_t *n_out) {
+    PyObject *fast = PySequence_Fast(seq, "points must be a sequence");
+    if (!fast) return NULL;
+    Py_ssize_t n = PySequence_Fast_GET_SIZE(fast);
+    double *P = malloc(sizeof(double) * (2 * n + 1));
+    if (!P) { Py_DECREF(fast); PyErr_NoMemory(); return NULL; }
+    PyObject **items = PySequence_Fast_ITEMS(fast);
+    for (Py_ssize_t i = 0; i < n; i++) {
+        PyObject *x = PySequence_GetItem(items[i], 0), *y = x ? PySequence_GetItem(items[i], 1) : NULL;
+        if (!y) { Py_XDECREF(x); free(P); Py_DECREF(fast); return NULL; }
+        P[2 * i] = PyFloat_AsDouble(x);
+        P[2 * i + 1] = PyFloat_AsDouble(y);
+        Py_DECREF(x);
+        Py_DECREF(y);
+        if (PyErr_Occurred()) { free(P); Py_DECREF(fast); return NULL; }
+    }
+    Py_DECREF(fast);
+    *n_out = n;
+    return P;
+}
+
+static double arc_len_c(const double *P, Py_ssize_t n) {
+    double total = 0.0;
+    for (Py_ssize_t i = 1; i < n; i++) total += hypot(P[2 * i] - P[2 * i - 2], P[2 * i + 1] - P[2 * i - 1]);
+    return total;
+}
+
+/* arc_len(pts) -> float: render_labels.arc_len */
+static PyObject *arc_len(PyObject *self, PyObject *args) {
+    PyObject *seq;
+    if (!PyArg_ParseTuple(args, "O", &seq)) return NULL;
+    Py_ssize_t n;
+    double *P = read_pts(seq, &n);
+    if (!P) return NULL;
+    double t = arc_len_c(P, n);
+    free(P);
+    return PyFloat_FromDouble(t);
+}
+
+/* centred_span(pts, want, toward_or_None) -> list of (x, y), or None for
+ * "return pts unchanged" (zero length): render_labels.centred_span */
+static PyObject *centred_span(PyObject *self, PyObject *args) {
+    PyObject *seq, *toward;
+    double want;
+    if (!PyArg_ParseTuple(args, "OdO", &seq, &want, &toward)) return NULL;
+    Py_ssize_t n;
+    double *P = read_pts(seq, &n), *seg = NULL, *O = NULL;
+    PyObject *ret = NULL;
+    if (!P) return NULL;
+    double total = 0.0;
+    seg = malloc(sizeof(double) * (n > 1 ? n - 1 : 1));
+    if (!seg) { PyErr_NoMemory(); goto done; }
+    for (Py_ssize_t i = 1; i < n; i++) {
+        seg[i - 1] = hypot(P[2 * i] - P[2 * i - 2], P[2 * i + 1] - P[2 * i - 1]);
+        total += seg[i - 1];
+    }
+    if (!(total > 0)) { Py_INCREF(Py_None); ret = Py_None; goto done; }
+    double hx = P[0], hy = P[1], tx = P[2 * n - 2], ty = P[2 * n - 1];
+    double cx = tx - hx, cy = ty - hy, cL = hypot(cx, cy);
+    if (cL == 0) cL = 1;
+    double mid = total / 2, half = want / 2;
+    if (toward != Py_None && want > total) {
+        PyObject *a = PySequence_GetItem(toward, 0), *b = a ? PySequence_GetItem(toward, 1) : NULL;
+        if (!b) { Py_XDECREF(a); goto done; }
+        double wx = PyFloat_AsDouble(a), wy = PyFloat_AsDouble(b);
+        Py_DECREF(a);
+        Py_DECREF(b);
+        if (PyErr_Occurred()) goto done;
+        double slack = (want - total) / 2;
+        double u = ((wx - hx) * cx + (wy - hy) * cy) / (cL * cL) * total;
+        double hi = mid + slack < u ? mid + slack : u;         /* min(mid + slack, u) */
+        mid = mid - slack > hi ? mid - slack : hi;             /* max(mid - slack, ...) */
+    }
+    long steps = (long)jround(want / 6);
+    if (steps < 2) steps = 2;
+    O = malloc(sizeof(double) * 2 * (steps + 1));
+    if (!O) { PyErr_NoMemory(); goto done; }
+    for (long i = 0; i <= steps; i++) {
+        double t = mid - half + want * i / steps, x, y;
+        if (t < 0) {
+            x = hx + cx / cL * t;
+            y = hy + cy / cL * t;
+        } else if (t > total) {
+            x = tx + cx / cL * (t - total);
+            y = ty + cy / cL * (t - total);
+        } else if (t <= 0) {
+            x = P[0];
+            y = P[1];
+        } else {
+            double acc = 0.0;
+            x = P[2 * n - 2];
+            y = P[2 * n - 1];
+            for (Py_ssize_t k = 0; k < n - 1; k++) {
+                if (acc + seg[k] >= t) {
+                    double f = (t - acc) / seg[k];
+                    x = P[2 * k] + (P[2 * k + 2] - P[2 * k]) * f;
+                    y = P[2 * k + 1] + (P[2 * k + 3] - P[2 * k + 1]) * f;
+                    break;
+                }
+                acc += seg[k];
+            }
+        }
+        O[2 * i] = x;
+        O[2 * i + 1] = y;
+    }
+    long m = steps + 1;
+    double pad = (want - arc_len_c(O, m)) / 2;
+    if (pad > 0 && m > 1) {
+        for (int end = 0; end < 2; end++) {     /* nudge(outp[0], outp[1]) then nudge(outp[-1], outp[-2]) */
+            long a = end ? m - 1 : 0, b = end ? m - 2 : 1;
+            double dx = O[2 * a] - O[2 * b], dy = O[2 * a + 1] - O[2 * b + 1], L = hypot(dx, dy);
+            if (L == 0) L = 1;
+            O[2 * a] = O[2 * a] + dx / L * pad;
+            O[2 * a + 1] = O[2 * a + 1] + dy / L * pad;
+        }
+    }
+    ret = PyList_New(m);
+    if (!ret) goto done;
+    for (long i = 0; i < m; i++) {
+        PyObject *pt = Py_BuildValue("(dd)", O[2 * i], O[2 * i + 1]);
+        if (!pt) { Py_CLEAR(ret); goto done; }
+        PyList_SET_ITEM(ret, i, pt);
+    }
+done:
+    free(P);
+    free(seg);
+    free(O);
+    return ret;
+}
+
 static PyObject *hypot_py(PyObject *self, PyObject *args) {
     double x, y;
     if (!PyArg_ParseTuple(args, "dd", &x, &y)) return NULL;
@@ -338,6 +469,8 @@ static PyObject *hypot_py(PyObject *self, PyObject *args) {
 
 static PyMethodDef methods[] = {
     {"hypot", hypot_py, METH_VARARGS, "math.hypot, as computed here (for tests)"},
+    {"arc_len", arc_len, METH_VARARGS, "render_labels.arc_len"},
+    {"centred_span", centred_span, METH_VARARGS, "render_labels.centred_span"},
     {"band_ink", band_ink, METH_VARARGS, "render_labels.band_ink"},
     {"hug_share", hug_share, METH_VARARGS, "render_labels.hug_share"},
     {"ink_depth", ink_depth, METH_VARARGS, "render_labels.ink_depth"},

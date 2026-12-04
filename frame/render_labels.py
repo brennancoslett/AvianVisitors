@@ -21,6 +21,8 @@ import os
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont, features
 
+import shapecache
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 HAND = os.path.join(HERE, "..", "avian", "frontend", "fonts", "Caveat.ttf")
 
@@ -210,10 +212,23 @@ def outline(slug, mask):
     if slug in _outline_cache:
         return _outline_cache[slug]
     w, h, g = mask.w, mask.h, mask.bits
+    k = getattr(mask, "key", None)
+    saved = shapecache.get(k, "outline") if k else None
+    if saved is not None:               # traced before: just rebuild the grid views
+        out = Outline(saved, w, h, g.astype(bool), np.argwhere(g)[:, ::-1]) if saved else False
+        _outline_cache[slug] = out
+        return out
+    out = _trace_outline(w, h, g)
+    _outline_cache[slug] = out
+    if k:
+        shapecache.put(k, "outline", out.pts if out else False)
+    return out
+
+
+def _trace_outline(w, h, g):
     at = lambda x, y: 0 if (x < 0 or y < 0 or x >= w or y >= h) else g[y, x]  # noqa: E731
     ys, xs = np.nonzero(g)
     if not len(ys):
-        _outline_cache[slug] = False
         return False
     sy0 = int(ys.min())
     sx = int(xs[ys == sy0].min())
@@ -239,7 +254,6 @@ def outline(slug, mask):
             break
         pts.append((bx, by))
     if len(pts) < 20:
-        _outline_cache[slug] = False
         return False
     rs, acc = [pts[0]], 0.0
     for i in range(1, len(pts)):
@@ -257,9 +271,7 @@ def outline(slug, mask):
             ay += q[1]
         sm.append((ax / 5, ay / 5))
     cells = np.argwhere(g)[:, ::-1]   # (x, y) rows in row-major order, like apt.js
-    out = Outline(sm, w, h, g.astype(bool), cells)
-    _outline_cache[slug] = out
-    return out
+    return Outline(sm, w, h, g.astype(bool), cells)
 
 
 # --- run scoring --------------------------------------------------------------
@@ -530,6 +542,12 @@ def offset_run(run, out, W, H, px, lift):
 
 
 def arc_len(pts):
+    if _fast is not None:
+        return _fast.arc_len(pts)
+    return _arc_len_py(pts)
+
+
+def _arc_len_py(pts):
     total = 0.0
     for i in range(1, len(pts)):
         total += hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])
@@ -543,6 +561,13 @@ def nudge(frm, toward, d):
 
 
 def centred_span(pts, want, toward=None):
+    if _fast is not None:
+        out = _fast.centred_span(pts, want, toward if toward else None)
+        return pts if out is None else out
+    return _centred_span_py(pts, want, toward)
+
+
+def _centred_span_py(pts, want, toward=None):
     seg, total = [], 0.0
     for i in range(1, len(pts)):
         d = hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])

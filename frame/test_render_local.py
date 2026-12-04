@@ -426,3 +426,59 @@ class NativeParityTests(unittest.TestCase):
         rng = self.np.random.default_rng(3)
         for x, y in rng.normal(0, 50, (20000, 2)):
             self.assertEqual(native.fast.hypot(float(x), float(y)), math.hypot(x, y))
+
+    def test_centred_span_and_arc_len_match_python_exactly(self):
+        rl = self.rl
+        for _ in range(2000):
+            W, H = float(self.rng.uniform(40, 200)), float(self.rng.uniform(40, 200))
+            pts = self._path(int(self.rng.integers(2, 25)), W, H)
+            want = float(self.rng.uniform(5, 300))
+            toward = None if self.rng.random() < 0.5 else (float(self.rng.uniform(0, W)), float(self.rng.uniform(0, H)))
+            self.assertEqual(rl.arc_len(pts), rl._arc_len_py(pts))
+            self.assertEqual(rl.centred_span(pts, want, toward), rl._centred_span_py(pts, want, toward))
+        flat = [(3.0, 4.0), (3.0, 4.0)]
+        self.assertIs(rl.centred_span(flat, 10.0), flat)
+
+
+class ShapeCacheTests(unittest.TestCase):
+    def setUp(self):
+        import tempfile
+        import shapecache
+        self.sc = shapecache
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.env = {k: os.environ.get(k) for k in ("AVIAN_NATIVE_CACHE", "AVIAN_NO_SHAPE_CACHE")}
+        os.environ["AVIAN_NATIVE_CACHE"] = self.tmp.name
+        os.environ.pop("AVIAN_NO_SHAPE_CACHE", None)
+        shapecache.reset()
+        self.addCleanup(self._restore)
+
+    def _restore(self):
+        for k, v in self.env.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        self.sc.reset()
+
+    def test_cached_masks_and_outlines_equal_fresh_ones_after_a_reload(self):
+        import render_labels
+        masks = render_local._read_json(os.path.join(render_local.FRONTEND, "masks.json"))
+        slugs = sorted(masks)[:15]
+
+        def build():
+            render_labels._outline_cache.clear()
+            out = {}
+            for s in slugs:
+                m = render_local.Mask(masks[s])
+                o = render_labels.outline(s, m)
+                out[s] = (m.xa.tolist(), m.xb.tolist(), m.y.tolist(), o.pts if o else False)
+            return out
+        fresh = build()                 # computes and fills the cache
+        self.sc.save()
+        self.assertTrue(os.path.exists(self.sc.path()))
+        self.sc.reset()                 # a new process: load from disk
+        self.assertEqual(build(), fresh)
+        os.environ["AVIAN_NO_SHAPE_CACHE"] = "1"
+        self.sc.reset()
+        self.assertEqual(build(), fresh)
