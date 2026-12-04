@@ -236,3 +236,16 @@ class BootStatusTests(unittest.TestCase):
         self.assertFalse(ok)
         self.assertEqual(len(cards), 2)
         self.assertLessEqual(now[0], self.display.BOOT_ONLINE_WAIT + 10)
+
+    def test_early_card_marker_skips_the_duplicate_card(self):
+        marker = os.path.join(self.tmp.name, "card-shown")
+        with open(marker, "w") as f:
+            f.write("12.0\n")
+        self.display.save_state(self.cfg["state"], "abc", 5)
+        cards = []
+        ok = self.display.boot_sequence(self.cfg, online=lambda: True, clock_synced=lambda: True,
+                                        sleep=lambda s: None, push=lambda img, *a: cards.append(img),
+                                        card_marker=marker)
+        self.assertTrue(ok)
+        self.assertEqual(cards, [])
+        self.assertIsNone(self.display.load_state(self.cfg["state"])["signature"])

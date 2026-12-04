@@ -1,0 +1,19 @@
+# Shows the frame's "Starting up" card as early in boot as possible (boot_card.py),
+# without waiting for the network or the frame's timer. Needs boot_status = true.
+# Install: sudo cp systemd/birdframe-card.service /etc/systemd/system/ && sudo systemctl enable birdframe-card
+# (edit the paths if the frame user isn't "bird").
+[Unit]
+Description=AvianVisitors frame start-up card
+DefaultDependencies=no
+After=local-fs.target systemd-udevd.service systemd-modules-load.service
+Wants=systemd-udevd.service
+ConditionPathExists=/home/bird/.birdframe/config.toml
+
+[Service]
+Type=simple
+Environment=HOME=/home/bird PYTHONDONTWRITEBYTECODE=1
+ExecStart=/home/bird/AvianVisitors/frame/.venv/bin/python /home/bird/AvianVisitors/frame/boot_card.py /home/bird/.birdframe/config.toml
+Nice=-5
+
+[Install]
+WantedBy=sysinit.target

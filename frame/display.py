@@ -442,6 +442,7 @@ def save_state(path, sig, when):
 # TimeoutStartSec: a card push is ~40 s and a render ~90 s on a Pi Zero W.
 BOOT_ONLINE_WAIT = 150     # seconds to wait for the internet before "No internet yet"
 BOOT_PROBE = "https://app.birdweather.com/"
+BOOT_CARD_MARKER = "/run/birdframe/card-shown"   # boot_card.py already showed "Starting up" this boot
 
 
 def first_run_this_boot(cfg, boot_id_path="/proc/sys/kernel/random/boot_id"):
@@ -497,10 +498,14 @@ def show_status(cfg, kind, title, body, push=None):
 
 
 def boot_sequence(cfg, *, online=_online, clock_synced=_clock_synced, sleep=time.sleep,
-                  monotonic=time.monotonic, push=None):
+                  monotonic=time.monotonic, push=None, card_marker=BOOT_CARD_MARKER):
     """Returns True once online (go on and redraw), False if it gave up."""
-    show_status(cfg, "info", "Starting up",
-                "Hello! The bird frame is starting up. Today's birds appear here in a few minutes.", push)
+    if os.path.exists(card_marker):    # the early card is up; just make sure the birds replace it
+        state = load_state(cfg["state"])
+        save_state(cfg["state"], None, state.get("last_refresh", 0))
+    else:
+        show_status(cfg, "info", "Starting up",
+                    "Hello! The bird frame is starting up. Today's birds appear here in a few minutes.", push)
     t0 = monotonic()
     while not online():
         if monotonic() - t0 >= BOOT_ONLINE_WAIT:
