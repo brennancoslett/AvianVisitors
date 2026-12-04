@@ -418,7 +418,7 @@ def push_panel(img, rotate, saturation, panel=""):
 # --- state ------------------------------------------------------------------
 def save_panel_copy(cfg, img):
     """Keep what's on the glass now, in its six inks, as cache/panel.png for
-    dashboards and remote checks (frame_dashboard.py)."""
+    remote checks."""
     try:
         shown = os.path.join(os.path.expanduser(cfg["cache"]), "panel.png")
         quantize_spectra6(img).save(shown + ".tmp", "PNG")
