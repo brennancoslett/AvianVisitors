@@ -21,7 +21,7 @@ mask=(
   bluetooth.service hciuart.service
   avahi-daemon.service avahi-daemon.socket
   cron.service e2scrub_reap.service e2scrub_all.timer
-  getty@tty1.service serial-getty@ttyS0.service
+  getty@tty1.service serial-getty@ttyS0.service serial-getty@ttyAMA0.service
   udisks2.service apparmor.service rpi-eeprom-update.service
   systemd-pstore.service sshswitch.service systemd-binfmt.service
   keyboard-setup.service console-setup.service
@@ -33,6 +33,18 @@ for unit in "${mask[@]}"; do
   systemctl mask "$unit" >/dev/null 2>&1 || true
 done
 touch /etc/cloud/cloud-init.disabled 2>/dev/null || true
+
+# Generators run before any unit on every boot; on a Pi Zero W these cost
+# seconds (rpi-swap-generator alone ~3 s) for swap, cloud-init, netplan,
+# serial gettys and the like that this frame doesn't use. Masking one is a
+# /dev/null symlink of the same name; fstab is kept.
+for gen in rpi-swap-generator zram-generator cloud-init-generator netplan dpkg-limit \
+           systemd-getty-generator systemd-tpm2-generator systemd-hibernate-resume-generator \
+           systemd-gpt-auto-generator systemd-system-update-generator systemd-ssh-generator \
+           systemd-debug-generator systemd-sysv-generator systemd-rc-local-generator systemd-run-generator; do
+  mkdir -p /etc/systemd/system-generators
+  ln -sfn /dev/null "/etc/systemd/system-generators/$gen"
+done
 
 # Kernel modules for the camera, video codecs and audio: no hardware for them.
 cat > /etc/modprobe.d/birdframe-unused.conf <<'EOF'
@@ -71,6 +83,6 @@ sed -i -e 's/^dtparam=audio=on/dtparam=audio=off/' \
 for line in "dtoverlay=disable-bt" "gpu_mem=16" "disable_splash=1" "boot_delay=0"; do
   grep -q "^$line" "$FW/config.txt" || printf '%s\n' "$line" >> "$FW/config.txt"
 done
-sed -i -e 's/ modules-load=dwc2,g_ether//' "$FW/cmdline.txt"
+sed -i -e 's/ modules-load=dwc2,g_ether//' -e 's/ \?console=serial0,115200//' -e 's/ \?console=tty1//' "$FW/cmdline.txt"
 grep -q ' quiet' "$FW/cmdline.txt" || sed -i '1 s/$/ quiet/' "$FW/cmdline.txt"
 echo "slimmed; reboot to apply"

@@ -214,7 +214,7 @@ def render(size, host, info, config, log, panel, error):
         ("Signal", f"{signal}%" if signal else "–", WARN if signal.isdigit() and int(signal) < 40 else None),
         ("Tailscale", info.get("ts") or "–", None),
         ("Next check", next_check(info.get("timer", "")), None),
-        ("Start-up card done", f"{float(card):.0f} s after power-on" if card else "–", None),
+        ("Start-up card", (f"{float(card.split()[0]):.0f} s after boot" if card else "–"), None),
         ("Boot finished", info.get("boot") or "still starting", None),
     ]
     per_row = 2 if cw < 760 * s else 3

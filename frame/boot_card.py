@@ -130,7 +130,10 @@ def main():
     if not cfg.get("boot_status"):
         return 0
     bin_path, _ = _paths(cfg["cache"])
-    for _ in range(100):                                # /dev/spidev0.0 appears when spidev loads
+    if not os.path.exists("/dev/spidev0.0"):           # don't wait for systemd-modules-load
+        import subprocess
+        subprocess.run(["/usr/sbin/modprobe", "spidev"], capture_output=True)
+    for _ in range(100):
         if os.path.exists("/dev/spidev0.0"):
             break
         time.sleep(0.1)
@@ -140,6 +143,7 @@ def main():
     lock = open(lock_path) if os.path.exists(lock_path) else None
     if lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
+    pushed = time.monotonic()
     if os.path.exists(bin_path):
         with open(bin_path, "rb") as f:
             fast_show(f.read())
@@ -153,8 +157,8 @@ def main():
                    footer=[socket.gethostname()])
         display.push_panel(img, full["rotate"], full["saturation"], full.get("panel", ""))
     os.makedirs(os.path.dirname(MARKER), mode=0o755, exist_ok=True)
-    with open(MARKER, "w") as f:
-        f.write(f"{time.monotonic():.1f}\n")
+    with open(MARKER, "w") as f:                        # push started, then refresh finished (s since boot)
+        f.write(f"{pushed:.1f} {time.monotonic():.1f}\n")
     os.chmod(MARKER, 0o644)
     return 0
 

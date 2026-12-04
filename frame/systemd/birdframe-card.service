@@ -5,10 +5,9 @@
 [Unit]
 Description=AvianVisitors frame start-up card
 DefaultDependencies=no
-# Only the root file system and early kernel modules (spidev, via
-# modules-load.d): not local-fs.target, which waits on the boot partition's
-# fsck and swap set-up.
-After=systemd-remount-fs.service systemd-modules-load.service
+# No ordering at all: it starts as soon as systemd does. The card only reads
+# files, so the root file system the kernel mounted read-only is enough, and
+# boot_card.py loads spidev itself rather than waiting for modules-load.
 ConditionPathExists=/home/bird/.birdframe/config.toml
 
 [Service]
