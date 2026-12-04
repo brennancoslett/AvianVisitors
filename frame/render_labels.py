@@ -55,6 +55,17 @@ LABEL_CURL = 68
 LABEL_CHUNK = 4
 
 
+try:                                   # C versions of the hot loops (native/framefast.c); None = Python
+    from native import fast as _fast
+except Exception:                      # pragma: no cover - a missing or broken build
+    _fast = None
+
+
+def _xy(pts):
+    """Points as a contiguous float64 (n, 2) array, the buffer the C helpers take."""
+    return np.ascontiguousarray(pts, dtype=np.float64).reshape(-1, 2)
+
+
 def jround(x):
     """JavaScript Math.round: halves go up, not to even."""
     return math.floor(x + 0.5)
@@ -175,6 +186,7 @@ def _glyphs400(text):
 class Outline:
     def __init__(self, pts, w, h, grid, cells):
         self.pts, self.w, self.h, self.grid, self.cells = pts, w, h, grid, cells
+        self.gbytes = np.ascontiguousarray(grid, dtype=np.uint8).tobytes()   # for the C helpers
 
     def at(self, x, y):
         if x < 0 or y < 0 or x >= self.w or y >= self.h:
@@ -261,6 +273,12 @@ def edge_quality(cover, straight, tilt):
 
 
 def ink_depth(out, W, H, p, tx, ty, cap):
+    if _fast is not None:
+        return _fast.ink_depth(out.gbytes, out.w, out.h, W, H, p[0], p[1], tx, ty, cap)
+    return _ink_depth_py(out, W, H, p, tx, ty, cap)
+
+
+def _ink_depth_py(out, W, H, p, tx, ty, cap):
     nx, ny = ty, -tx
     for s in (1, -1):
         if not out.at(jround((p[0] + nx * s * 1.5) / W * out.w), jround((p[1] + ny * s * 1.5) / H * out.h)):
@@ -397,6 +415,12 @@ def pick_edge(out, W, H, name_em, fit_em, max_px, min_px):  # noqa: C901 - mirro
 
 # --- geometry of a set line --------------------------------------------------------
 def band_ink(out, pts, px, W, H):
+    if _fast is not None:
+        return _fast.band_ink(out.gbytes, out.w, out.h, _xy(pts), px, W, H, LABEL_ASC, LABEL_DESC, LABEL_INK)
+    return _band_ink_py(out, pts, px, W, H)
+
+
+def _band_ink_py(out, pts, px, W, H):
     res = max(out.w / W, out.h / H)
     rows = max(11, math.ceil((LABEL_ASC + LABEL_DESC) * px * res) + 1)
     step = min(1, 1 / (2 * res))
@@ -437,6 +461,12 @@ def band_ink(out, pts, px, W, H):
 
 
 def hug_share(out, pts, px, W, H, reach_em):
+    if _fast is not None:
+        return _fast.hug_share(out.gbytes, out.w, out.h, _xy(pts), px, W, H, reach_em, LABEL_NEAR)
+    return _hug_share_py(out, pts, px, W, H, reach_em)
+
+
+def _hug_share_py(out, pts, px, W, H, reach_em):
     reach = px * reach_em + LABEL_NEAR
     dvals = []
     d = 0
@@ -472,7 +502,11 @@ def offset_run(run, out, W, H, px, lift):
     for i in range(1, n):
         arc += hypot(run[i][0] - run[i - 1][0], run[i][1] - run[i - 1][1])
     win = max(2, jround(px * 0.6 * (n - 1) / (arc or 1)))
-    for i in range(n):
+    if _fast is not None:
+        plus, minus, raw = _fast.offset_probe(out.gbytes, out.w, out.h, _xy(run), W, H, px, win)
+        normals = np.frombuffer(raw, dtype=np.float64).reshape(-1, 2)
+        nx, ny = normals[:, 0].tolist(), normals[:, 1].tolist()
+    for i in range(n if _fast is None else 0):
         a, b = run[max(0, i - win)], run[min(n - 1, i + win)]
         vx, vy = -(b[1] - a[1]), (b[0] - a[0])
         L = hypot(vx, vy) or 1

@@ -35,6 +35,11 @@ from PIL import Image, ImageDraw, ImageFont
 
 import capture_art
 
+try:                                   # C versions of the hot loops (native/framefast.c); None = Python
+    from native import fast as _fast
+except Exception:                      # pragma: no cover - a missing or broken build
+    _fast = None
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 FRONTEND = os.path.join(HERE, "..", "avian", "frontend")
 ILLUSTRATIONS = os.path.join(HERE, "..", "avian", "assets", "illustrations")
@@ -114,6 +119,8 @@ class Mask:
                 runs.append((a, b, y))          # cells a..b-1 in row y
         r = np.array(runs, dtype=np.float64).reshape(-1, 3)
         self.xa, self.xb, self.y = r[:, 0], r[:, 1], r[:, 2]   # xb is exclusive (= last + 1)
+        # (xa, xb, y, 0) rows for the C collision helper
+        self.boxes = np.ascontiguousarray(np.column_stack([r, np.zeros(len(r))]), dtype=np.float64)
 
 
 class Packer:
@@ -160,9 +167,25 @@ class Packer:
         return ((s > 0) & ok).any(axis=1)
 
     def _collides(self, t, tx, ty):
+        if _fast is not None:
+            return self._collides_fast(t, tx, ty)
         hit = self._hit(*self._ranges(t, tx, ty))
         if t.get("labelCells"):
             hit |= self._hit(*self._label_ranges(t, tx, ty))
+        return hit
+
+    def _collides_fast(self, t, tx, ty):
+        m = t["mask"]
+        tx = np.ascontiguousarray(tx, dtype=np.float64)
+        ty = np.ascontiguousarray(ty, dtype=np.float64)
+        sat = np.ascontiguousarray(self.sat, dtype=np.int32)
+        hit = np.frombuffer(_fast.collides(sat, self.GW, self.GH, m.boxes, tx, ty, float(GRID_STRIDE),
+                                           t["fullW"] / m.w, t["fullH"] / m.h, True), dtype=np.uint8).astype(bool)
+        lc = t.get("labelCells")
+        if lc:
+            b = np.ascontiguousarray([[c["dx0"], c["dy0"], c["dx1"], c["dy1"]] for c in lc], dtype=np.float64)
+            hit |= np.frombuffer(_fast.collides(sat, self.GW, self.GH, b, tx, ty, float(GRID_STRIDE),
+                                                0.0, 0.0, False), dtype=np.uint8).astype(bool)
         return hit
 
     def _fill(self, x0, y0, x1, y1, pad):

@@ -3,6 +3,7 @@
 The expected rectangles were measured from the real page (apt.js in headless
 Chromium, shoot.py's BirdWeather settings, every bird perched)."""
 import json
+import math
 import os
 import unittest
 
@@ -327,3 +328,88 @@ class ReuseCaptureTests(unittest.TestCase):
         self.assertEqual(self._run(), 1)
         self.species = self.species + [{"sci": "Cyanocitta cristata", "com": "Blue Jay", "n": 9}]
         self.assertEqual(self._run(), 1)
+
+
+class NativeParityTests(unittest.TestCase):
+    """native/framefast.c must give exactly what the Python versions give."""
+
+    def setUp(self):
+        import native
+        if native.fast is None:
+            self.skipTest("native helpers unavailable (no compiler or Python headers)")
+        import numpy as np
+        import render_labels as rl
+        self.np, self.rl = np, rl
+        self.rng = np.random.default_rng(7)
+
+    def _outline(self, w=48, h=40):
+        np = self.np
+        yy, xx = np.mgrid[0:h, 0:w]
+        grid = (((xx - w * 0.45) / (w * 0.35)) ** 2 + ((yy - h * 0.55) / (h * 0.3)) ** 2 < 1)
+        grid |= self.rng.random((h, w)) < 0.04
+        return self.rl.Outline([], w, h, grid, np.argwhere(grid)[:, ::-1])
+
+    def _path(self, n, W, H):
+        t = self.np.sort(self.rng.random(n)) * 6
+        return [(W * (0.5 + 0.45 * self.np.cos(a)) + self.rng.normal(0, 2),
+                 H * (0.5 + 0.4 * self.np.sin(a)) + self.rng.normal(0, 2)) for a in t]
+
+    def test_label_scoring_matches_python_exactly(self):
+        rl = self.rl
+        for _ in range(300):
+            out = self._outline()
+            W, H = float(self.rng.uniform(40, 200)), float(self.rng.uniform(40, 200))
+            pts = self._path(int(self.rng.integers(2, 30)), W, H)
+            px = float(self.rng.uniform(11, 21))
+            self.assertEqual(rl.band_ink(out, pts, px, W, H), rl._band_ink_py(out, pts, px, W, H))
+            reach = float(self.rng.uniform(0.2, 1.5))
+            self.assertEqual(rl.hug_share(out, pts, px, W, H, reach), rl._hug_share_py(out, pts, px, W, H, reach))
+            p = pts[0]
+            a = float(self.rng.uniform(0, 6.3))
+            self.assertEqual(rl.ink_depth(out, W, H, p, math.cos(a), math.sin(a), 60.0),
+                             rl._ink_depth_py(out, W, H, p, math.cos(a), math.sin(a), 60.0))
+
+    def test_offset_run_matches_python_exactly(self):
+        rl = self.rl
+        for _ in range(200):
+            out = self._outline()
+            W, H = float(self.rng.uniform(40, 200)), float(self.rng.uniform(40, 200))
+            run = self._path(int(self.rng.integers(3, 30)), W, H)
+            px, lift = float(self.rng.uniform(11, 21)), float(self.rng.choice([0, 0.06, 0.18]))
+            fast = rl.offset_run(run, out, W, H, px, lift)
+            saved, rl._fast = rl._fast, None
+            try:
+                slow = rl.offset_run(run, out, W, H, px, lift)
+            finally:
+                rl._fast = saved
+            self.assertEqual(fast, slow)
+
+    def test_whole_layout_matches_python_exactly(self):
+        import random
+        import render_local
+        import render_labels
+        species = [{"sci": s["sci"], "com": s["com"], "n": s["n"]} for s in SPECIES]
+        dims = render_local._read_json(os.path.join(render_local.FRONTEND, "dims.json"))
+        masks = render_local._read_json(os.path.join(render_local.FRONTEND, "masks.json"))
+
+        def lay():
+            render_labels._outline_cache.clear()
+            r = random.Random(5)
+            tiles = render_local.layout(render_local.floor_counts(species), dims, masks, rng=r.random,
+                                        W=406, H=560, names=True)
+            return [(t["slug"], t["x"], t["y"], t["fullW"], t["fullH"], t.get("labelPx"), t.get("labelRows"))
+                    for t in tiles]
+        fast = lay()
+        saved = (render_labels._fast, render_local._fast)
+        render_labels._fast = render_local._fast = None
+        try:
+            slow = lay()
+        finally:
+            render_labels._fast, render_local._fast = saved
+        self.assertEqual(fast, slow)
+
+    def test_hypot_matches_python(self):
+        import native
+        rng = self.np.random.default_rng(3)
+        for x, y in rng.normal(0, 50, (20000, 2)):
+            self.assertEqual(native.fast.hypot(float(x), float(y)), math.hypot(x, y))
