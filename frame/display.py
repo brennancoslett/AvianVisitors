@@ -416,6 +416,17 @@ def push_panel(img, rotate, saturation, panel=""):
 
 
 # --- state ------------------------------------------------------------------
+def save_panel_copy(cfg, img):
+    """Keep what's on the glass now, in its six inks, as cache/panel.png for
+    dashboards and remote checks (frame_dashboard.py)."""
+    try:
+        shown = os.path.join(os.path.expanduser(cfg["cache"]), "panel.png")
+        quantize_spectra6(img).save(shown + ".tmp", "PNG")
+        os.replace(shown + ".tmp", shown)
+    except Exception as e:
+        print(f"could not save panel.png: {e}", file=sys.stderr)
+
+
 def load_state(path):
     try:
         with open(os.path.expanduser(path)) as f:
@@ -493,6 +504,7 @@ def show_status(cfg, kind, title, body, push=None):
     except Exception as e:
         print(f"status card failed: {e}", file=sys.stderr)
         return
+    save_panel_copy(cfg, img)
     state = load_state(cfg["state"])
     save_state(cfg["state"], None, state.get("last_refresh", 0))
 
@@ -670,6 +682,7 @@ def run(cfg, preview=None, force=False, use_signature=True, mat_box=False):
         print(f"panel push failed: {e}", file=sys.stderr)
         return False
     save_state(cfg["state"], sig if sig is not None else state.get("signature"), now)
+    save_panel_copy(cfg, img)
     print("panel updated")
     return True
 
