@@ -1,4 +1,5 @@
 """Validate the browser's artwork bytes and compose a bounded frame on the CPU."""
+import contextlib
 import io
 import importlib.util
 import math
@@ -100,7 +101,9 @@ def compose_capture(overlay: Image.Image, images: list, size: tuple, paper: tupl
         if (not all(math.isfinite(n) for n in (x, y, width, height)) or min(width, height) <= 0
                 or width > size[0] or height > size[1] or abs(x) > size[0] or abs(y) > size[1]):
             raise RuntimeError("invalid capture image rectangle")
-        with decode_capture_image(item["body"]) as original:
+        decoded = item.get("decoded")   # already validated and decoded by the caller (render_local)
+        with (contextlib.nullcontext(decoded) if decoded is not None
+              else decode_capture_image(item["body"])) as original:
             if list(original.size) != item["natural"]:
                 raise RuntimeError("capture image dimensions changed")
             if item["fit"] == "contain":
@@ -151,6 +154,6 @@ def compose_capture(overlay: Image.Image, images: list, size: tuple, paper: tupl
                 canvas.alpha_composite(art, origin)
     canvas.alpha_composite(overlay)
     output = io.BytesIO()
-    canvas.convert("RGB").save(output, "PNG")
+    canvas.convert("RGB").save(output, "PNG", compress_level=1)   # fast: it is re-read locally
     canvas.close()
     return output.getvalue()

@@ -545,9 +545,9 @@ def render(out, species, *, title="Avian Visitors", subtitle="Heard Today", rng=
     if tiles:
         for t in tiles:
             body = _cutout(t["slug"], t["pose"], t["data"]["sci"], cutout_resolver, cache_dir)
-            with capture_art.decode_capture_image(body) as im:
-                natural = list(im.size)
-            images.append({"body": body, "natural": natural, "fit": "contain", "position": [0.5, 0.5],
+            im = capture_art.decode_capture_image(body)        # validated once; compose reuses it
+            natural = list(im.size)
+            images.append({"body": body, "decoded": im, "natural": natural, "fit": "contain", "position": [0.5, 0.5],
                            "rect": [(cx0 + t["x"]) * DSF, (cy0 + t["y"]) * DSF,
                                     t["fullW"] * DSF, t["fullH"] * DSF],
                            "shadow": SHADOW,
