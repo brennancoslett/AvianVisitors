@@ -25,9 +25,12 @@ import sys
 import time
 import types
 
+import fsutil
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 MARKER = "/run/birdframe/card-shown"
 CARD_VERSION = 1           # bump when the card's text or layout changes
+FRAME_BYTES = 800 * 480 // 2   # the E673's frame memory: two 4-bit pixels per byte
 TITLE = "Starting up"
 BODY = ("Hello! The bird frame is starting up and joining the Wi-Fi. Today's birds appear here "
         "in a few minutes.")
@@ -65,7 +68,8 @@ def ensure_built(cfg):
     key = _key(cfg)
     try:
         with open(meta_path) as f:
-            if json.load(f).get("key") == key and os.path.exists(bin_path):
+            if (json.load(f).get("key") == key and os.path.exists(bin_path)
+                    and os.path.getsize(bin_path) == FRAME_BYTES):
                 return False
     except (OSError, ValueError):
         pass
@@ -80,10 +84,10 @@ def ensure_built(cfg):
     tmp = bin_path + ".tmp"
     with open(tmp, "wb") as f:
         f.write(packed)
-    os.replace(tmp, bin_path)
+    fsutil.commit(tmp, bin_path)
     with open(meta_path + ".tmp", "w") as f:
         json.dump({"key": key, "bytes": len(packed)}, f)
-    os.replace(meta_path + ".tmp", meta_path)
+    fsutil.commit(meta_path + ".tmp", meta_path)
     return True
 
 
@@ -156,9 +160,12 @@ def main():
     if lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
     pushed = time.monotonic()
+    data = b""
     if os.path.exists(bin_path):
         with open(bin_path, "rb") as f:
-            fast_show(f.read(), cfg.get("card_speed", "fast"))
+            data = f.read()
+    if len(data) == FRAME_BYTES:                         # a short file (power cut) takes the slow path
+        fast_show(data, cfg.get("card_speed", "fast"))
     else:                                               # first boot: no saved card yet, take the slow path
         sys.path.insert(0, HERE)
         import display

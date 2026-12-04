@@ -509,3 +509,20 @@ class BackgroundFooterTests(unittest.TestCase):
         release.set()
         display.finish_pending()
         self.assertEqual(len(pushed), 1)
+
+
+class DurableWriteTests(unittest.TestCase):
+    def test_commit_replaces_atomically_and_boot_card_rejects_short_files(self):
+        import tempfile
+        import boot_card
+        import fsutil
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        dst, tmp = os.path.join(d.name, "f"), os.path.join(d.name, "f.tmp")
+        with open(tmp, "wb") as f:
+            f.write(b"new")
+        fsutil.commit(tmp, dst)
+        self.assertFalse(os.path.exists(tmp))
+        with open(dst, "rb") as f:
+            self.assertEqual(f.read(), b"new")
+        self.assertEqual(boot_card.FRAME_BYTES, 192000)

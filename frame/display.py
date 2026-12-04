@@ -28,6 +28,8 @@ from datetime import datetime
 
 from PIL import Image, ImageChops, ImageDraw
 
+import fsutil
+
 try:
     import tomllib
 except ModuleNotFoundError:  # Python < 3.11
@@ -430,7 +432,7 @@ def save_panel_copy(cfg, img):
     try:
         shown = os.path.join(os.path.expanduser(cfg["cache"]), "panel.png")
         quantize_spectra6(img).save(shown + ".tmp", "PNG")
-        os.replace(shown + ".tmp", shown)
+        fsutil.commit(shown + ".tmp", shown)
     except Exception as e:
         print(f"could not save panel.png: {e}", file=sys.stderr)
 
@@ -544,12 +546,14 @@ def boot_connected(cfg, push=None, footer=None):
     region = changed_region(before, after, cfg["rotate"])
     if region is None:
         return
+    print("connected footer: refreshing", flush=True)
     try:
         (push or push_panel)(after, cfg["rotate"], cfg["saturation"], cfg.get("panel", ""),
                              speed=cfg.get("card_speed", "fast"), region=region)
     except Exception as e:
         print(f"connected footer failed: {e}", file=sys.stderr)
         return
+    print("connected footer: done", flush=True)
     save_panel_copy(cfg, after)
 
 
@@ -770,7 +774,10 @@ def run(cfg, preview=None, force=False, use_signature=True, mat_box=False):
         out.save(preview)
         print(f"wrote preview {preview}")
         return True
+    if _pending:
+        print("waiting for the footer refresh", flush=True)
     finish_pending()
+    print("drawing the birds", flush=True)
     try:
         push_panel(img, cfg["rotate"], cfg["saturation"], cfg.get("panel", ""), speed=cfg.get("panel_speed", ""))
     except Exception as e:

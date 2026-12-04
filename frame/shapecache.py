@@ -11,6 +11,8 @@ import hashlib
 import os
 import pickle
 
+import fsutil
+
 VERSION = 1
 _store = None
 _dirty = False
@@ -68,7 +70,7 @@ def save():
         tmp = f"{p}.{os.getpid()}.tmp"
         with open(tmp, "wb") as f:
             pickle.dump(store(), f, protocol=pickle.HIGHEST_PROTOCOL)
-        os.replace(tmp, p)
+        fsutil.commit(tmp, p)
         _dirty = False
     except OSError:
         pass

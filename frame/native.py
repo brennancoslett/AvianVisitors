@@ -15,6 +15,8 @@ import subprocess
 import sys
 import sysconfig
 
+import fsutil
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 SOURCE = os.path.join(HERE, "native", "framefast.c")
 # -ffp-contract=off: never fuse a*b+c into one fma. GCC does that by default in
@@ -44,7 +46,7 @@ def _compile(lib, cache, suffix):
         except OSError:
             pass
         return False
-    os.replace(tmp, lib)
+    fsutil.commit(tmp, lib)
     for old in os.listdir(cache):            # earlier builds of other source versions
         if old.startswith("framefast-") and old.endswith(suffix) and old != os.path.basename(lib):
             try:
@@ -66,16 +68,22 @@ def _build_and_load():
     tag = hashlib.sha256(src + suffix.encode() + sys.version.encode() + " ".join(CFLAGS).encode()).hexdigest()[:12]
     cache = os.environ.get("AVIAN_NATIVE_CACHE") or os.path.join(os.path.expanduser("~"), ".cache", "avian-frame")
     lib = os.path.join(cache, f"framefast-{tag}{suffix}")
-    if not os.path.exists(lib) and not _compile(lib, cache, suffix):
-        return None
-    try:
-        spec = importlib.util.spec_from_file_location("framefast", lib)
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
-        return mod
-    except Exception as e:                      # a stale or foreign build: fall back
-        print(f"native renderer unavailable ({e}); using Python", file=sys.stderr)
-        return None
+    for attempt in (1, 2):
+        if not os.path.exists(lib) and not _compile(lib, cache, suffix):
+            return None
+        try:
+            spec = importlib.util.spec_from_file_location("framefast", lib)
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            return mod
+        except Exception as e:                  # e.g. truncated by a power cut: rebuild once
+            print(f"native renderer unavailable ({e}); "
+                  f"{'rebuilding' if attempt == 1 else 'using Python'}", file=sys.stderr)
+            try:
+                os.unlink(lib)
+            except OSError:
+                pass
+    return None
 
 
 fast = _build_and_load()

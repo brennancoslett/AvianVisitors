@@ -25,7 +25,7 @@ mask=(
   udisks2.service apparmor.service rpi-eeprom-update.service
   systemd-pstore.service sshswitch.service systemd-binfmt.service
   keyboard-setup.service console-setup.service
-  rpi-resize-swap-file.service polkit.service
+  rpi-resize-swap-file.service polkit.service modprobe@drm.service
   apt-daily.timer apt-daily-upgrade.timer man-db.timer dpkg-db-backup.timer
 )
 for unit in "${mask[@]}"; do

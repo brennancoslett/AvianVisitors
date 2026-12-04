@@ -34,6 +34,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 import capture_art
+import fsutil
 import shapecache
 
 try:                                   # C versions of the hot loops (native/framefast.c); None = Python
@@ -494,7 +495,7 @@ def _cutout(slug, pose, sci, resolver, cache_dir):
         capture_art.decode_capture_image(body).close()   # validate before caching
         with tempfile.NamedTemporaryFile(dir=cache_dir, delete=False) as f:
             f.write(body)
-        os.replace(f.name, cached)
+        fsutil.commit(f.name, cached)
     return open(cached, "rb").read()
 
 
@@ -582,7 +583,7 @@ def render(out, species, *, title="Avian Visitors", subtitle="Heard Today", rng=
     composed = capture_art.compose_image(overlay, images, size, PAPER)
     tmp = out + ".tmp"
     composed.save(tmp, "PNG", compress_level=1)     # read back locally; max compression cost ~1.5 s on a Zero W
-    os.replace(tmp, out)
+    fsutil.commit(tmp, out)
     if log:
         log(f"local render: {len(tiles)} birds{' with names' if names else ''}, "
             f"layout {t_layout:.1f}s, total {time.monotonic() - t0:.1f}s")
