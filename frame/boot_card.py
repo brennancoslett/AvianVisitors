@@ -29,7 +29,9 @@ import fsutil
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MARKER = "/run/birdframe/card-shown"
-CARD_VERSION = 1           # bump when the card's text or layout changes
+CARD_VERSION = 2           # bump when the card's text or layout (or what the meta records) changes
+FOOTER_BUSY = "/run/birdframe/footer-busy"     # the connected footer is refreshing right now
+FOOTER_SHOWN = "/run/birdframe/footer-shown"   # ...and has been shown this boot
 FRAME_BYTES = 800 * 480 // 2   # the E673's frame memory: two 4-bit pixels per byte
 TITLE = "Starting up"
 BODY = ("Hello! The bird frame is starting up and joining the Wi-Fi. Today's birds appear here "
@@ -86,7 +88,10 @@ def ensure_built(cfg):
         f.write(packed)
     fsutil.commit(tmp, bin_path)
     with open(meta_path + ".tmp", "w") as f:
-        json.dump({"key": key, "bytes": len(packed)}, f)
+        # What the numpy-free footer needs to quantize exactly like Inky.set_image.
+        json.dump({"key": key, "bytes": len(packed), "palette": list(dev._palette_blend(cfg["saturation"])),
+                   "remap": [0, 1, 2, 3, 5, 6], "rotation": dev.rotation, "h_flip": bool(dev.h_flip),
+                   "v_flip": bool(dev.v_flip), "cols": dev.cols, "rows": dev.rows}, f)
     fsutil.commit(meta_path + ".tmp", meta_path)
     return True
 
@@ -130,6 +135,92 @@ def fast_show(data, speed_name="fast"):
     dev.border_colour = mod.WHITE
     dev.region = None
     dev._update(list(data))
+    return mod, dev
+
+
+def _drop_stubs():
+    """Take the numpy/Pillow stand-ins back out so the real Pillow can load."""
+    for name in ("PIL.Image", "PIL", "numpy"):
+        mod = sys.modules.get(name)
+        if mod is not None and getattr(mod, "__file__", None) is None and not hasattr(mod, "__path__"):
+            del sys.modules[name]
+
+
+def _have_route(iface="wlan0"):
+    """True once iface carries the default route (a cheap read, no NetworkManager)."""
+    try:
+        with open("/proc/net/route") as f:
+            return any(line.split()[:2] == [iface, "00000000"] for line in f.readlines()[1:])
+    except OSError:
+        return False
+
+
+def pack_region(index_bytes, width, x, y, w, h):
+    """Inky E673 _update_region() for an unrotated, unflipped panel, without
+    numpy: the window's 4-bit pixels two to a byte, and its PTLW window.
+    Columns snap outward to multiples of 4, as the driver does."""
+    r0, r1, c0, c1 = y, y + h - 1, x & ~3, (x + w - 1) | 3
+    n = c1 - c0 + 1
+    hi_tab = bytes(((i & 0x0F) << 4) for i in range(256))
+    lo_tab = bytes((i & 0x0F) for i in range(256))
+    out = bytearray()
+    for r in range(r0, r1 + 1):
+        row = index_bytes[r * width + c0:r * width + c1 + 1]
+        hi, lo = row[0::2].translate(hi_tab), row[1::2].translate(lo_tab)
+        # disjoint nibbles: adding the two byte strings as big integers is a bytewise OR
+        out += (int.from_bytes(hi, "big") + int.from_bytes(lo, "big")).to_bytes(n // 2, "big")
+    be16 = lambda v: [(v >> 8) & 0xFF, v & 0xFF]  # noqa: E731
+    return bytes(out), be16(c0) + be16(c1) + be16(r0) + be16(r1) + [0x01]
+
+
+def quantize_indices(img, meta):
+    """Inky.set_image() palette indices for an RGB image, without numpy."""
+    from PIL import Image
+    pal = Image.new("P", (1, 1))
+    pal.putpalette(meta["palette"])
+    q = img.convert("RGB").quantize(6, palette=pal, dither=Image.Dither.FLOYDSTEINBERG)
+    table = bytes(meta["remap"][i] if i < len(meta["remap"]) else 0 for i in range(256))
+    return q.tobytes().translate(table)
+
+
+def connected_footer_push(config, mod, dev, wait=120.0):
+    """After the start-up card: once online, refresh just the card's footer
+    (Wi-Fi, Tailscale, "drawing today's birds") through the fast driver."""
+    t0 = time.monotonic()
+    while not _have_route():
+        if time.monotonic() - t0 > wait:
+            return False                     # display.py shows "No internet yet" itself
+        time.sleep(0.5)
+    _drop_stubs()
+    sys.path.insert(0, HERE)
+    import display
+    from status_card import connected_footer
+    full = display.load_config(config)
+    _, meta_path = _paths(full["cache"])
+    with open(meta_path) as f:
+        meta = json.load(f)
+    if (meta.get("rotation"), meta.get("h_flip"), meta.get("v_flip"), meta.get("cols")) != (0, False, False, 800):
+        return False
+    for _ in range(8):                       # give Tailscale a moment to come up too
+        footer = connected_footer()
+        if any(line.startswith("Tailscale") for line in footer):
+            break
+        time.sleep(1)
+    before, after = card_image(full), card_image(full, footer=footer)
+    region = display.changed_region(before, after, full["rotate"])
+    if region is None:
+        return False
+    land = after.rotate(full["rotate"], expand=True)
+    data, window = pack_region(quantize_indices(land, meta), meta["cols"], *region)
+    open(FOOTER_BUSY, "w").close()
+    os.chmod(FOOTER_BUSY, 0o644)
+    try:
+        dev._update(list(data), window)
+    finally:
+        os.unlink(FOOTER_BUSY)
+    open(FOOTER_SHOWN, "w").close()
+    os.chmod(FOOTER_SHOWN, 0o644)
+    return True
 
 
 def _config(path):
@@ -164,8 +255,9 @@ def main():
     if os.path.exists(bin_path):
         with open(bin_path, "rb") as f:
             data = f.read()
+    fast = None
     if len(data) == FRAME_BYTES:                         # a short file (power cut) takes the slow path
-        fast_show(data, cfg.get("card_speed", "fast"))
+        fast = fast_show(data, cfg.get("card_speed", "fast"))
     else:                                               # first boot: no saved card yet, take the slow path
         sys.path.insert(0, HERE)
         import display
@@ -177,6 +269,13 @@ def main():
     with open(MARKER, "w") as f:                        # push started, then refresh finished (s since boot)
         f.write(f"{pushed:.1f} {time.monotonic():.1f}\n")
     os.chmod(MARKER, 0o644)
+    if lock:
+        lock.close()
+    if fast is not None:
+        try:
+            connected_footer_push(config, *fast)
+        except Exception as e:               # display.py's boot run draws the footer instead
+            print(f"connected footer failed: {e}", file=sys.stderr)
     return 0
 
 

@@ -469,6 +469,8 @@ def save_state(path, sig, when, **extra):
 BOOT_ONLINE_WAIT = 150     # seconds to wait for the internet before "No internet yet"
 BOOT_PROBE = "https://app.birdweather.com/"
 BOOT_CARD_MARKER = "/run/birdframe/card-shown"   # boot_card.py already showed "Starting up" this boot
+BOOT_FOOTER_BUSY = "/run/birdframe/footer-busy"  # boot_card.py is refreshing the connected footer
+BOOT_FOOTER_SHOWN = "/run/birdframe/footer-shown"
 
 
 def first_run_this_boot(cfg, boot_id_path="/proc/sys/kernel/random/boot_id"):
@@ -560,10 +562,14 @@ def boot_connected(cfg, push=None, footer=None):
 _pending = []       # a panel refresh still running in the background (the boot footer)
 
 
-def finish_pending():
-    """Wait for a background panel refresh before touching the panel again."""
+def finish_pending(busy_marker=BOOT_FOOTER_BUSY, timeout=60.0):
+    """Wait for a background panel refresh - ours, or boot_card.py's footer -
+    before touching the panel again."""
     while _pending:
         _pending.pop().join()
+    t0 = time.monotonic()
+    while os.path.exists(busy_marker) and time.monotonic() - t0 < timeout:
+        time.sleep(0.5)
 
 
 def boot_sequence(cfg, *, online=_online, clock_synced=_clock_synced, sleep=time.sleep,
@@ -584,7 +590,8 @@ def boot_sequence(cfg, *, online=_online, clock_synced=_clock_synced, sleep=time
                         "network. It keeps trying every 15 minutes and shows the birds once it's back.", push)
             return False
         sleep(10)
-    if early_card and cfg.get("panel") == "e673":
+    footer_elsewhere = os.path.exists(BOOT_FOOTER_BUSY) or os.path.exists(BOOT_FOOTER_SHOWN)
+    if early_card and cfg.get("panel") == "e673" and not footer_elsewhere:
         if background:      # the refresh is ~16 s of waiting on the panel: fetch and render meanwhile
             import threading
             t = threading.Thread(target=boot_connected, args=(cfg, push), name="boot-footer")
@@ -774,7 +781,7 @@ def run(cfg, preview=None, force=False, use_signature=True, mat_box=False):
         out.save(preview)
         print(f"wrote preview {preview}")
         return True
-    if _pending:
+    if _pending or os.path.exists(BOOT_FOOTER_BUSY):
         print("waiting for the footer refresh", flush=True)
     finish_pending()
     print("drawing the birds", flush=True)

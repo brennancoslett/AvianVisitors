@@ -526,3 +526,22 @@ class DurableWriteTests(unittest.TestCase):
         with open(dst, "rb") as f:
             self.assertEqual(f.read(), b"new")
         self.assertEqual(boot_card.FRAME_BYTES, 192000)
+
+
+class FooterPackTests(unittest.TestCase):
+    def test_pack_region_matches_the_drivers_region_update(self):
+        import numpy as np
+        import boot_card
+        rng = np.random.default_rng(11)
+        for _ in range(200):
+            buf = rng.choice(np.array([0, 1, 2, 3, 5, 6], dtype=np.uint8), size=(480, 800))
+            x, y = int(rng.integers(0, 790)), int(rng.integers(0, 470))
+            w, h = int(rng.integers(1, 800 - x + 1)), int(rng.integers(1, 480 - y + 1))
+            # Inky E673 _update_region(), rotation 0, no flips:
+            c0, c1 = x & ~3, (x + w - 1) | 3
+            px = buf[y:y + h, c0:c1 + 1].flatten()
+            ref = (((px[::2] << 4) & 0xF0) | (px[1::2] & 0x0F)).astype("uint8").tobytes()
+            data, window = boot_card.pack_region(buf.tobytes(), 800, x, y, w, h)
+            self.assertEqual(data, ref)
+            self.assertEqual(window, [c0 >> 8, c0 & 0xFF, c1 >> 8, c1 & 0xFF,
+                                      y >> 8, y & 0xFF, (y + h - 1) >> 8, (y + h - 1) & 0xFF, 1])
