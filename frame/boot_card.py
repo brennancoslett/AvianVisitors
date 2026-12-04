@@ -30,6 +30,7 @@ import fsutil
 HERE = os.path.dirname(os.path.abspath(__file__))
 MARKER = "/run/birdframe/card-shown"
 CARD_VERSION = 2           # bump when the card's text or layout (or what the meta records) changes
+FOOTER_CLAIM = "/run/birdframe/footer-claimed"  # this process will draw the connected footer
 FOOTER_BUSY = "/run/birdframe/footer-busy"     # the connected footer is refreshing right now
 FOOTER_SHOWN = "/run/birdframe/footer-shown"   # ...and has been shown this boot
 FRAME_BYTES = 800 * 480 // 2   # the E673's frame memory: two 4-bit pixels per byte
@@ -201,11 +202,7 @@ def connected_footer_push(config, mod, dev, wait=120.0):
         meta = json.load(f)
     if (meta.get("rotation"), meta.get("h_flip"), meta.get("v_flip"), meta.get("cols")) != (0, False, False, 800):
         return False
-    for _ in range(8):                       # give Tailscale a moment to come up too
-        footer = connected_footer()
-        if any(line.startswith("Tailscale") for line in footer):
-            break
-        time.sleep(1)
+    footer = connected_footer(ts_timeout=2)  # Tailscale only if it's already up: don't hold the footer for it
     before, after = card_image(full), card_image(full, footer=footer)
     region = display.changed_region(before, after, full["rotate"])
     if region is None:
@@ -272,10 +269,16 @@ def main():
     if lock:
         lock.close()
     if fast is not None:
+        # Claim the footer now, before waiting for the network, so display.py's
+        # boot run never drives the panel at the same time.
+        open(FOOTER_CLAIM, "w").close()
+        os.chmod(FOOTER_CLAIM, 0o644)
         try:
             connected_footer_push(config, *fast)
-        except Exception as e:               # display.py's boot run draws the footer instead
+        except Exception as e:
             print(f"connected footer failed: {e}", file=sys.stderr)
+        finally:
+            os.unlink(FOOTER_CLAIM)
     return 0
 
 

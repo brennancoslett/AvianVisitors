@@ -40,8 +40,12 @@ def _wrap(draw, text, font, width):
     return lines
 
 
-def addresses():
-    """The frame's Wi-Fi and Tailscale IPv4 addresses, for reaching it remotely."""
+TAILSCALE_SOCKET = "/run/tailscale/tailscaled.sock"
+
+
+def addresses(ts_timeout=5):
+    """The frame's Wi-Fi and Tailscale IPv4 addresses, for reaching it remotely.
+    Tailscale is skipped while its daemon isn't running: the CLI would block."""
     out = []
     try:
         ips = subprocess.run(["hostname", "-I"], capture_output=True, text=True, timeout=5).stdout.split()
@@ -51,7 +55,9 @@ def addresses():
     except (OSError, subprocess.SubprocessError):
         pass
     try:
-        ts = subprocess.run(["tailscale", "ip", "-4"], capture_output=True, text=True, timeout=5)
+        if not os.path.exists(TAILSCALE_SOCKET):
+            return out
+        ts = subprocess.run(["tailscale", "ip", "-4"], capture_output=True, text=True, timeout=ts_timeout)
         if ts.returncode == 0 and ts.stdout.strip():
             out.append(f"Tailscale {ts.stdout.split()[0]}")
     except (OSError, subprocess.SubprocessError):
@@ -81,10 +87,10 @@ def wifi_name():
     return ""
 
 
-def connected_footer():
+def connected_footer(ts_timeout=5):
     """The start-up card's footer once the frame is online."""
     lines = [socket.gethostname()]
-    ssid, addrs = wifi_name(), addresses()
+    ssid, addrs = wifi_name(), addresses(ts_timeout)
     wifi = next((a for a in addrs if a.startswith("Wi-Fi")), "")
     if ssid or wifi:
         lines.append(f"Wi-Fi {ssid} · {wifi[6:]}" if wifi else f"Wi-Fi {ssid}")

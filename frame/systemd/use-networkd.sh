@@ -66,10 +66,11 @@ printf '%s\n' '[Match]' 'Name=wlan0' '' '[Network]' 'DHCP=ipv4' '' '[DHCPv4]' 'C
 # DNS: resolved uses the router's servers from DHCP, and these if none arrive.
 install -d /etc/systemd/resolved.conf.d
 printf '%s\n' '[Resolve]' 'FallbackDNS=1.1.1.1 8.8.8.8 9.9.9.9' > /etc/systemd/resolved.conf.d/birdframe.conf
-# network-online.target = wlan0 is up, not "every link".
+# network-online.target = wlan0 has IPv4, not "every link fully configured"
+# (waiting for IPv6 too added ~10 s).
 install -d /etc/systemd/system/systemd-networkd-wait-online.service.d
 printf '%s\n' '[Service]' 'ExecStart=' \
-  'ExecStart=/usr/lib/systemd/systemd-networkd-wait-online --any --timeout=90' \
+  'ExecStart=/usr/lib/systemd/systemd-networkd-wait-online --any --ipv4 --timeout=90' \
   > /etc/systemd/system/systemd-networkd-wait-online.service.d/birdframe.conf
 # Unblock the radio before wpa_supplicant brings wlan0 up.
 install -d /etc/systemd/system/rfkill-unblock-wifi.service.d

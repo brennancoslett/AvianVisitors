@@ -5,6 +5,7 @@ Chromium, shoot.py's BirdWeather settings, every bird perched)."""
 import json
 import math
 import os
+import time
 import unittest
 
 import render_local
@@ -545,3 +546,30 @@ class FooterPackTests(unittest.TestCase):
             self.assertEqual(data, ref)
             self.assertEqual(window, [c0 >> 8, c0 & 0xFF, c1 >> 8, c1 & 0xFF,
                                       y >> 8, y & 0xFF, (y + h - 1) >> 8, (y + h - 1) & 0xFF, 1])
+
+
+class FooterClaimTests(unittest.TestCase):
+    def test_a_claimed_footer_is_left_to_boot_card_and_awaited(self):
+        import tempfile
+        import threading
+        import display
+        display.configure_panel("e673")
+        self.addCleanup(display.configure_panel, "")
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        card, claim = os.path.join(tmp.name, "card-shown"), os.path.join(tmp.name, "footer-claimed")
+        open(card, "w").close()
+        open(claim, "w").close()
+        cfg = dict(display.DEFAULTS, panel="e673", opening=0.89, cache=tmp.name,
+                   state=os.path.join(tmp.name, "state.json"))
+        pushes = []
+        saved = display.BOOT_FOOTER_CLAIM
+        display.BOOT_FOOTER_CLAIM = claim
+        self.addCleanup(setattr, display, "BOOT_FOOTER_CLAIM", saved)
+        display.boot_sequence(cfg, online=lambda: True, clock_synced=lambda: True, sleep=lambda s: None,
+                              push=lambda *a, **k: pushes.append(k), card_marker=card, background=True)
+        self.assertEqual(pushes, [])                    # boot_card.py has it
+        threading.Timer(0.3, os.unlink, [claim]).start()
+        t0 = time.monotonic()
+        display.finish_pending(markers=(claim,))
+        self.assertGreaterEqual(time.monotonic() - t0, 0.25)   # waited for the claim to clear
