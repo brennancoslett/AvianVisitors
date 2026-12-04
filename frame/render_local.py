@@ -49,6 +49,9 @@ RAW_ILLUSTRATIONS = ("https://raw.githubusercontent.com/Twarner491/AvianVisitors
 BOXES = {
     "classic": {"vw": 600, "collage": (24.0, 234.5, 552, 404), "eyebrow_top": 152.5, "headline_top": 175.5},
     "tall": {"vw": 440, "collage": (17.0, 186.5, 406, 500), "eyebrow_top": 104.5, "headline_top": 127.5},
+    # The 4x6" mat's window (about 94 x 143 mm) is taller for its width than the
+    # 3.5x5"'s, so the same width gets a deeper box to pack into.
+    "tall46": {"vw": 440, "collage": (17.0, 186.5, 406, 560), "eyebrow_top": 104.5, "headline_top": 127.5},
 }
 VW, VH, DSF = 600, 800, 2
 COLLAGE_X, COLLAGE_Y, COLLAGE_W, COLLAGE_H = BOXES["classic"]["collage"]

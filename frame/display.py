@@ -67,11 +67,13 @@ DEFAULTS = {
     "bw_station_id": "",    # public BirdWeather station ID (use instead of zip)
     "bw_days": 7,           # BirdWeather lookback window, in days
     "bw_country": "us",     # geocoder country for the ZIP
+    "bw_birds": 10,         # how many of the top BirdWeather species to draw
     "hours": 24,
     "image": "",            # local PNG written by the shooter
     "image_url": "",        # or a published screenshot URL
     "shoot": False,         # or capture inline (needs a browser; the 3 A+ and Zero 2 W both handle it)
     "renderer": "browser",  # "local" draws BirdWeather collages without a browser (Pi Zero W)
+    "collage_box": "tall",  # local renderer's collage box: "tall" (3.5x5 mat), "tall46" (4x6 mat), "classic"
     "shoot_title": None, "shoot_subtitle": None,
     "shoot_headline_px": 42, "shoot_eyebrow_px": 18, "shoot_lowercase": False,
     "shoot_mat": 0.04, "shoot_small_floor": 0.04, "shoot_count_exp": 0.65,
@@ -165,11 +167,12 @@ def fetch_species(cfg, auth=None, drawable=None):
         inventory = {} if drawable is None else {"drawable": drawable}
         if kind == "station":
             return birdweather.species_for_station(
-                value, days=cfg["bw_days"], **inventory
+                value, target=cfg["bw_birds"], days=cfg["bw_days"], **inventory
             )
         return birdweather.species_for_zip(
             value,
             country=cfg["bw_country"],
+            target=cfg["bw_birds"],
             days=cfg["bw_days"],
             **inventory,
         )
@@ -454,7 +457,11 @@ def obtain_image(cfg, species=None, bundle=None, *, capture=None):
     )
     if cfg.get("species_source") == "birdweather":
         if cfg.get("renderer", "browser") == "local":
-            from render_local import render_birdweather as shoot_birdweather
+            from render_local import render_birdweather
+            box = cfg.get("collage_box", "tall")
+
+            def shoot_birdweather(*args, **kwargs):
+                return render_birdweather(*args, box=box, **kwargs)
         else:
             from shoot import shoot_birdweather
         if species is None:  # gate skipped (--no-signature): fetch the list to render

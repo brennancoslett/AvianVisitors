@@ -166,14 +166,22 @@ class FrameDisplayTests(unittest.TestCase):
         with mock.patch.object(self.birdweather, "species_for_station", return_value=[]) as station, \
                 mock.patch.object(self.birdweather, "species_for_zip", return_value=[]) as zip_mode:
             self.assertEqual(self.display.fetch_species(self.config(bw_station_id="314")), [])
-            station.assert_called_once_with("314", days=7)
+            station.assert_called_once_with("314", target=10, days=7)
             zip_mode.assert_not_called()
 
         with mock.patch.object(self.birdweather, "species_for_station", return_value=[]) as station, \
                 mock.patch.object(self.birdweather, "species_for_zip", return_value=[]) as zip_mode:
             self.assertEqual(self.display.fetch_species(self.config(zip="94107")), [])
-            zip_mode.assert_called_once_with("94107", country="us", days=7)
+            zip_mode.assert_called_once_with("94107", country="us", target=10, days=7)
             station.assert_not_called()
+
+    def test_bw_birds_sets_how_many_species_are_drawn(self):
+        with mock.patch.object(self.birdweather, "species_for_zip", return_value=[]) as zip_mode:
+            self.display.fetch_species(self.config(zip="58501", bw_birds=12))
+            zip_mode.assert_called_once_with("58501", country="us", target=12, days=7)
+        with mock.patch.object(self.birdweather, "species_for_station", return_value=[]) as station:
+            self.display.fetch_species(self.config(bw_station_id="314", bw_birds=14))
+            station.assert_called_once_with("314", target=14, days=7)
 
     def test_display_rejects_ambiguous_or_missing_birdweather_locator(self):
         for cfg in (self.config(), self.config(zip="94107", bw_station_id="314")):

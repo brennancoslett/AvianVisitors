@@ -49,10 +49,16 @@ opening = 0.7071       # opening height as a panel fraction; raise toward 0.98 f
 # `opening` as mat-opening height in mm / 160. For a 5x7 frame with a standard
 # 3.5x5 mat, with renderer = "local":
 # panel = "e673"
-# opening = 0.76       # 0.89 for a 4x6 mat (about 94 x 143 mm), which shows nearly the whole panel
+# opening = 0.76
 # collage_frac = 0.95
 # gap_frac = 0.07
 # mat = 0.08
+# For a 4x6 mat (window about 94 x 143 mm, nearly the whole panel) instead:
+# opening = 0.89
+# collage_box = "tall46"   # a deeper collage box shaped for that window
+# title_frac = 0.09
+# gap_frac = 0.035
+# bw_birds = 12           # top BirdWeather species to draw (default 10)
 # title_frac = 0.065   # title height, fraction of the opening height
 # collage_frac = 0.66  # collage width, fraction of the opening width
 # gap_frac = 0.1       # title-to-collage gap, fraction of the opening height

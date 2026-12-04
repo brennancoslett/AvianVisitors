@@ -96,6 +96,8 @@ mat = 0.08            # an even margin to the mat
 updated_stamp = "Updated %b %-d, %-I:%M %p"   # optional: when the panel was last redrawn
 ```
 
+With a 4x6" mat the window is about 94 x 143 mm, nearly the whole panel. Use `opening = 0.89`, `collage_box = "tall46"` (a deeper collage box for that window), `title_frac = 0.09` and `gap_frac = 0.035`, and optionally `bw_birds = 12` to draw more of the top species than the default 10.
+
 and run `birdframe-names on` if you want bird names. [`render_local.py`](render_local.py) draws the collage without a browser: a Python port of the frontend's layout and name placement ([`render_labels.py`](render_labels.py)) that puts every bird and name where the browser does. It packs the birds into a tall box shaped like the 7.3" window, so they fill it rather than being scaled down to its width. Name widths come from [`label_metrics.json`](label_metrics.json), built by [`build_label_metrics.py`](build_label_metrics.py) from the font and BirdNET's English names. On a Pi Zero W (Raspberry Pi OS Lite, 32-bit), `avian-bundle use` needs `--all-species`.
 
 A 3D-printed backing for a standard 5x7" frame, which also holds the Pi, is in [`hardware/7in/`](hardware/7in/); the original `hardware/` backing is for the A4 frame.
