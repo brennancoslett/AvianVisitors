@@ -25,7 +25,7 @@ mask=(
   udisks2.service apparmor.service rpi-eeprom-update.service
   systemd-pstore.service sshswitch.service systemd-binfmt.service
   keyboard-setup.service console-setup.service
-  rpi-resize-swap-file.service
+  rpi-resize-swap-file.service polkit.service
   apt-daily.timer apt-daily-upgrade.timer man-db.timer dpkg-db-backup.timer
 )
 for unit in "${mask[@]}"; do
@@ -45,6 +45,21 @@ for gen in rpi-swap-generator zram-generator cloud-init-generator netplan dpkg-l
   mkdir -p /etc/systemd/system-generators
   ln -sfn /dev/null "/etc/systemd/system-generators/$gen"
 done
+
+# NetworkManager: keyfiles only (no ifupdown plugin), no polkit (only root
+# manages the network here), no connectivity probe, quieter logging. Its
+# start-up was ~11 s of a Pi Zero W boot.
+mkdir -p /etc/NetworkManager/conf.d
+printf '%s\n' '[main]' 'plugins=keyfile' 'auth-polkit=false' '' '[connectivity]' 'enabled=false' '' \
+  '[logging]' 'level=WARN' > /etc/NetworkManager/conf.d/90-birdframe.conf
+# Tailscale isn't needed to show the birds: let the frame have the CPU at boot.
+mkdir -p /etc/systemd/system/tailscaled.service.d
+printf '%s\n' '[Service]' 'Nice=10' 'CPUWeight=20' > /etc/systemd/system/tailscaled.service.d/birdframe.conf
+
+# The FAT boot partition only holds firmware and config: mount it on first
+# use instead of making local-fs.target (and so the network) wait for it and
+# its fsck (~4.5 s).
+sed -i -E '/x-systemd\.automount/! s#^([^[:space:]]+[[:space:]]+/boot/firmware[[:space:]]+vfat[[:space:]]+)([^[:space:]]+)([[:space:]]+[0-9]+[[:space:]]+)[0-9]+#\1\2,noauto,x-systemd.automount\30#' /etc/fstab
 
 # Kernel modules for the camera, video codecs and audio: no hardware for them.
 cat > /etc/modprobe.d/birdframe-unused.conf <<'EOF'
