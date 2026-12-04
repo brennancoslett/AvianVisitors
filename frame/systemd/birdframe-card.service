@@ -5,15 +5,23 @@
 [Unit]
 Description=AvianVisitors frame start-up card
 DefaultDependencies=no
-After=local-fs.target systemd-udevd.service systemd-modules-load.service
-Wants=systemd-udevd.service
+# Only the root file system and early kernel modules (spidev, via
+# modules-load.d): not local-fs.target, which waits on the boot partition's
+# fsck and swap set-up.
+After=systemd-remount-fs.service systemd-modules-load.service
 ConditionPathExists=/home/bird/.birdframe/config.toml
 
 [Service]
 Type=simple
 Environment=HOME=/home/bird PYTHONDONTWRITEBYTECODE=1
 ExecStart=/home/bird/AvianVisitors/frame/.venv/bin/python /home/bird/AvianVisitors/frame/boot_card.py /home/bird/.birdframe/config.toml
-Nice=-5
+# A few seconds of work at the busiest point of boot: give it the CPU and the
+# card outright. Its waits sleep, so it can't starve the system.
+Nice=-20
+CPUSchedulingPolicy=fifo
+CPUSchedulingPriority=50
+IOSchedulingClass=realtime
+IOSchedulingPriority=0
 
 [Install]
 WantedBy=sysinit.target

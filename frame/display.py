@@ -735,6 +735,13 @@ def main():
         use_signature=not args.no_signature,
         mat_box=args.mat_box,
     )
+    if succeeded and cfg.get("boot_status") and not args.preview:
+        try:                    # keep boot_card.py's ready-made start-up card current
+            import boot_card
+            if boot_card.ensure_built(cfg):
+                print("saved the start-up card for the next boot")
+        except Exception as e:
+            print(f"could not save the start-up card: {e}", file=sys.stderr)
     return 0 if succeeded else 1
 
 
