@@ -553,8 +553,17 @@ def boot_connected(cfg, push=None, footer=None):
     save_panel_copy(cfg, after)
 
 
+_pending = []       # a panel refresh still running in the background (the boot footer)
+
+
+def finish_pending():
+    """Wait for a background panel refresh before touching the panel again."""
+    while _pending:
+        _pending.pop().join()
+
+
 def boot_sequence(cfg, *, online=_online, clock_synced=_clock_synced, sleep=time.sleep,
-                  monotonic=time.monotonic, push=None, card_marker=BOOT_CARD_MARKER):
+                  monotonic=time.monotonic, push=None, card_marker=BOOT_CARD_MARKER, background=False):
     """Returns True once online (go on and redraw), False if it gave up."""
     if os.path.exists(card_marker):    # the early card is up; just make sure the birds replace it
         state = load_state(cfg["state"])
@@ -572,7 +581,13 @@ def boot_sequence(cfg, *, online=_online, clock_synced=_clock_synced, sleep=time
             return False
         sleep(10)
     if early_card and cfg.get("panel") == "e673":
-        boot_connected(cfg, push)
+        if background:      # the refresh is ~16 s of waiting on the panel: fetch and render meanwhile
+            import threading
+            t = threading.Thread(target=boot_connected, args=(cfg, push), name="boot-footer")
+            t.start()
+            _pending.append(t)
+        else:
+            boot_connected(cfg, push)
     for _ in range(12):             # no clock on a Pi: let NTP set it before the "Updated" stamp
         if clock_synced():
             break
@@ -755,6 +770,7 @@ def run(cfg, preview=None, force=False, use_signature=True, mat_box=False):
         out.save(preview)
         print(f"wrote preview {preview}")
         return True
+    finish_pending()
     try:
         push_panel(img, cfg["rotate"], cfg["saturation"], cfg.get("panel", ""), speed=cfg.get("panel_speed", ""))
     except Exception as e:
@@ -819,7 +835,7 @@ def main():
     force = args.force
     if cfg.get("boot_status") and not args.preview and first_run_this_boot(cfg):
         print("first run since boot: start-up card")
-        if not boot_sequence(cfg):
+        if not boot_sequence(cfg, background=True):
             print("offline; showing the no-internet card")
             return 0
         force = True
@@ -830,6 +846,7 @@ def main():
         use_signature=not args.no_signature,
         mat_box=args.mat_box,
     )
+    finish_pending()                    # never exit mid-refresh
     if succeeded and cfg.get("boot_status") and not args.preview:
         try:                    # keep boot_card.py's ready-made start-up card current
             import boot_card

@@ -482,3 +482,30 @@ class ShapeCacheTests(unittest.TestCase):
         os.environ["AVIAN_NO_SHAPE_CACHE"] = "1"
         self.sc.reset()
         self.assertEqual(build(), fresh)
+
+
+class BackgroundFooterTests(unittest.TestCase):
+    def test_footer_refresh_runs_in_the_background_and_is_awaited(self):
+        import tempfile
+        import threading
+        import display
+        display.configure_panel("e673")
+        self.addCleanup(display.configure_panel, "")
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        marker = os.path.join(tmp.name, "card-shown")
+        open(marker, "w").close()
+        cfg = dict(display.DEFAULTS, panel="e673", opening=0.89, cache=tmp.name,
+                   state=os.path.join(tmp.name, "state.json"))
+        release, pushed = threading.Event(), []
+
+        def slow_push(img, *a, **k):        # a refresh that takes a while
+            release.wait(5)
+            pushed.append(k.get("region"))
+        ok = display.boot_sequence(cfg, online=lambda: True, clock_synced=lambda: True, sleep=lambda s: None,
+                                   push=slow_push, card_marker=marker, background=True)
+        self.assertTrue(ok)
+        self.assertEqual(pushed, [])        # boot_sequence returned while the footer is still refreshing
+        release.set()
+        display.finish_pending()
+        self.assertEqual(len(pushed), 1)
