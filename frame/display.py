@@ -91,6 +91,7 @@ DEFAULTS = {
     "content_align": "center",  # "top" pins the title + collage to the top of the opening
     "updated_stamp": "",    # strftime format for a "last updated" line under the collage; "" = off
     "updated_stamp_px": 0,  # its size in panel px; 0 = fit the mat margin
+    "updated_stamp_offset": 0,  # lift it this many panel px (if the mat's window is a touch short)
     "boot_status": False,   # first run after a boot: show "Starting up", wait for the internet, redraw
     "panel_speed": "",      # Inky refresh for the birds: "normal", "medium", "fast" ("" = the library's)
     "card_speed": "fast",   # refresh for status cards: mostly black and white, so fast loses nothing
@@ -341,7 +342,7 @@ def mat_and_center(img, mat, opening, title_frac=TITLE_H_FRAC,
     return canvas
 
 
-def draw_updated_stamp(img, fmt, opening, mat, when, px=0):
+def draw_updated_stamp(img, fmt, opening, mat, when, px=0, offset=0):
     """Write when the panel was last redrawn, small and centred in the mat
     margin under the content. Shows the refresh time, not the last detection:
     the frame redraws whenever the birds change and at least every heal_hours,
@@ -365,7 +366,7 @@ def draw_updated_stamp(img, fmt, opening, mat, when, px=0):
         font = ImageFont.load_default(px)
     draw = ImageDraw.Draw(img)
     l, t, r, b = draw.textbbox((0, 0), text, font=font)
-    y_mid = PANEL_H / 2 + oh / 2 - margin / 2
+    y_mid = PANEL_H / 2 + oh / 2 - margin / 2 - offset
     # The panel's black ink, so small type stays solid instead of dithering.
     draw.text(((PANEL_W - (r - l)) / 2 - l, y_mid - (b - t) / 2 - t), text, font=font, fill=(26, 26, 28))
     return img
@@ -746,7 +747,7 @@ def run(cfg, preview=None, force=False, use_signature=True, mat_box=False):
     img = mat_and_center(img, cfg["mat"], cfg["opening"], cfg["title_frac"],
                          cfg["collage_frac"], cfg["gap_frac"], cfg.get("content_align", "center"))
     img = draw_updated_stamp(img, cfg.get("updated_stamp", ""), cfg["opening"], cfg["mat"], now,
-                             cfg.get("updated_stamp_px", 0))
+                             cfg.get("updated_stamp_px", 0), cfg.get("updated_stamp_offset", 0))
     if preview:
         out = quantize_spectra6(img)
         if mat_box:

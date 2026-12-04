@@ -131,6 +131,15 @@ class UpdatedStampTests(unittest.TestCase):
         self.assertGreater(diff[0], 0)
         self.assertLess(diff[2], self.display.PANEL_W)
 
+    def test_offset_lifts_the_stamp(self):
+        from PIL import ImageChops, Image
+
+        def top(offset):
+            img = self._panel()
+            self.display.draw_updated_stamp(img, "Updated %b %-d", 0.89, 0.08, 1796413088, 22, offset)
+            return ImageChops.difference(img, Image.new("RGB", img.size, (252, 252, 251))).getbbox()[1]
+        self.assertEqual(top(0) - top(10), 10)
+
     def test_stamp_px_sets_the_size(self):
         from PIL import ImageChops, Image
 
@@ -243,12 +252,13 @@ class BootStatusTests(unittest.TestCase):
         with open(marker, "w") as f:
             f.write("12.0\n")
         self.display.save_state(self.cfg["state"], "abc", 5)
-        cards = []
+        pushes = []
         ok = self.display.boot_sequence(self.cfg, online=lambda: True, clock_synced=lambda: True,
-                                        sleep=lambda s: None, push=lambda img, *a: cards.append(img),
+                                        sleep=lambda s: None, push=lambda img, *a, **k: pushes.append(k),
                                         card_marker=marker)
         self.assertTrue(ok)
-        self.assertEqual(cards, [])
+        self.assertEqual(len(pushes), 1)            # only the connected footer, as a partial refresh
+        self.assertIn("region", pushes[0])
         self.assertIsNone(self.display.load_state(self.cfg["state"])["signature"])
 
 
@@ -262,8 +272,11 @@ class ConnectedFooterTests(unittest.TestCase):
 
     def test_only_the_footer_is_refreshed_and_at_card_speed(self):
         pushes = []
+        import tempfile
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
         self.display.boot_connected(
-            dict(self.cfg, cache=os.path.join(os.path.dirname(__file__), ".no-cache")),
+            dict(self.cfg, cache=tmp.name),
             push=lambda img, *a, **k: pushes.append(k),
             footer=["birdpic", "Wi-Fi Home · 192.168.1.5", "Tailscale 100.1.2.3", "Online. Drawing today's birds…"])
         self.assertEqual(len(pushes), 1)
