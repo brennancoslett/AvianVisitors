@@ -50,6 +50,9 @@ def card_image(cfg, footer=None):
     a trustworthy clock yet."""
     import display
     from status_card import card
+    # display.py may be running as __main__, making this a second, unconfigured
+    # copy of the module: set its panel size here rather than rely on the caller.
+    display.configure_panel(cfg.get("panel", ""))
     return card("info", TITLE, BODY, (display.PANEL_W, display.PANEL_H), display.opening_size(cfg["opening"]),
                 footer=footer or [socket.gethostname()])
 

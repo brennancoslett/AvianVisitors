@@ -269,3 +269,13 @@ class ConnectedFooterTests(unittest.TestCase):
         x, y, w, h = pushes[0]["region"]
         self.assertEqual(pushes[0]["speed"], "fast")
         self.assertLess(w * h, 800 * 480 * 0.25)        # a strip, not the panel
+
+
+class BootCardSizeTests(unittest.TestCase):
+    def test_card_image_uses_the_configured_panel_even_if_display_was_not_configured(self):
+        import boot_card
+        import display
+        display.configure_panel("")                    # 13.3" defaults, as in a fresh module copy
+        self.addCleanup(display.configure_panel, "")
+        img = boot_card.card_image(dict(display.DEFAULTS, panel="e673", opening=0.89))
+        self.assertEqual(img.size, (480, 800))
