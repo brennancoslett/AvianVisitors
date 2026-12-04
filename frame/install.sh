@@ -642,6 +642,11 @@ if [ "$LOCAL_RENDER" = 1 ]; then
   # The faces Chromium would draw the titles in, and HarfBuzz kerning for Pillow.
   SYSTEM_PACKAGES+=(fontconfig fonts-liberation fonts-dejavu-core libraqm0)
 fi
+if [ "$(dpkg --print-architecture 2>/dev/null)" = armhf ]; then
+  # 32-bit Pi OS gets numpy and Pillow from piwheels, whose wheels link these
+  # system libraries instead of bundling them as the 64-bit PyPI wheels do.
+  SYSTEM_PACKAGES+=(libopenblas0 liblcms2-2 libopenjp2-7 libwebpdemux2 libwebpmux3)
+fi
 if [ "$NEEDS_BROWSER" = 1 ]; then
   # Keep the privileged side of Playwright setup inside apt. Never execute the
   # user-writable venv's install-deps helper through sudo.

@@ -89,10 +89,11 @@ then add the 7.3" layout to `~/.birdframe/config.toml`:
 
 ```toml
 panel = "e673"        # 7.3" layout and driver ("ac073tc1a" for the original 7-colour 7.3")
-opening = 0.76        # mat-opening height in mm / 160; 0.76 fits a standard 3.5x5" mat
+opening = 0.76        # mat-opening height in mm / 160; 0.76 fits a standard 3.5x5" mat, 0.89 a 4x6" mat
 collage_frac = 0.95   # let the birds use the window's width
 gap_frac = 0.07
 mat = 0.08            # an even margin to the mat
+updated_stamp = "Updated %b %-d, %-I:%M %p"   # optional: when the panel was last redrawn
 ```
 
 and run `birdframe-names on` if you want bird names. [`render_local.py`](render_local.py) draws the collage without a browser: a Python port of the frontend's layout and name placement ([`render_labels.py`](render_labels.py)) that puts every bird and name where the browser does. It packs the birds into a tall box shaped like the 7.3" window, so they fill it rather than being scaled down to its width. Name widths come from [`label_metrics.json`](label_metrics.json), built by [`build_label_metrics.py`](build_label_metrics.py) from the font and BirdNET's English names. On a Pi Zero W (Raspberry Pi OS Lite, 32-bit), `avian-bundle use` needs `--all-species`.

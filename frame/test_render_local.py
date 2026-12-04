@@ -97,3 +97,35 @@ class RenderLocalLayoutTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class UpdatedStampTests(unittest.TestCase):
+    def setUp(self):
+        import display
+        self.display = display
+        display.configure_panel("e673")
+        self.addCleanup(display.configure_panel, "")
+
+    def _panel(self):
+        from PIL import Image
+        return Image.new("RGB", (self.display.PANEL_W, self.display.PANEL_H), (252, 252, 251))
+
+    def test_off_by_default_leaves_the_panel_untouched(self):
+        img = self._panel()
+        before = img.tobytes()
+        self.display.draw_updated_stamp(img, self.display.DEFAULTS["updated_stamp"], 0.89, 0.08, 0)
+        self.assertEqual(img.tobytes(), before)
+
+    def test_stamp_sits_inside_the_opening_below_the_content(self):
+        from PIL import ImageChops, Image
+        img = self._panel()
+        self.display.draw_updated_stamp(img, "Updated %b %-d, %-I:%M %p", 0.89, 0.08, 1796413088)
+        diff = ImageChops.difference(img, Image.new("RGB", img.size, (252, 252, 251))).getbbox()
+        self.assertIsNotNone(diff)
+        ow, oh = self.display.opening_size(0.89)
+        content_bottom = self.display.PANEL_H / 2 + oh * (1 - 0.08) / 2
+        opening_bottom = self.display.PANEL_H / 2 + oh / 2
+        self.assertGreaterEqual(diff[1], content_bottom - 1)
+        self.assertLessEqual(diff[3], opening_bottom + 1)
+        self.assertGreater(diff[0], 0)
+        self.assertLess(diff[2], self.display.PANEL_W)

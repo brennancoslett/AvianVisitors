@@ -84,6 +84,7 @@ DEFAULTS = {
     "title_frac": 0.065,    # title height as a fraction of the opening height
     "collage_frac": 0.66,   # max collage width as a fraction of the opening width
     "gap_frac": 0.1,        # title-to-collage gap as a fraction of the opening height
+    "updated_stamp": "",    # strftime format for a "last updated" line under the collage; "" = off
     "quiet_start": 0, "quiet_end": 0,    # 0/0 = no quiet hours
     "heal_hours": 24,
     "state": "~/.birdframe/state.json",
@@ -327,6 +328,35 @@ def mat_and_center(img, mat, opening, title_frac=TITLE_H_FRAC,
     return canvas
 
 
+def draw_updated_stamp(img, fmt, opening, mat, when):
+    """Write when the panel was last redrawn, small and centred in the mat
+    margin under the content. Shows the refresh time, not the last detection:
+    the frame redraws whenever the birds change and at least every heal_hours,
+    so a stamp much older than that means the frame has stopped updating."""
+    if not fmt:
+        return img
+    from PIL import ImageFont
+    text = time.strftime(fmt, time.localtime(when))
+    ow, oh = opening_size(opening)
+    margin = oh * max(mat, 0.04) / 2          # strip between the content and the opening edge
+    px = max(10, round(min(margin * 0.62, oh * 0.024)))
+    path = None
+    try:
+        from render_local import _font_file
+        path = _font_file("italic")
+    except Exception:
+        pass
+    try:
+        font = ImageFont.truetype(path, px) if path else ImageFont.load_default(px)
+    except OSError:
+        font = ImageFont.load_default(px)
+    draw = ImageDraw.Draw(img)
+    l, t, r, b = draw.textbbox((0, 0), text, font=font)
+    y_mid = PANEL_H / 2 + oh / 2 - margin / 2
+    draw.text(((PANEL_W - (r - l)) / 2 - l, y_mid - (b - t) / 2 - t), text, font=font, fill=(40, 40, 40))
+    return img
+
+
 def quantize_spectra6(img):
     pal = Image.new("P", (1, 1))
     flat = [c for ink in SPECTRA6 for c in ink]
@@ -520,6 +550,7 @@ def run(cfg, preview=None, force=False, use_signature=True, mat_box=False):
         return False
     img = mat_and_center(img, cfg["mat"], cfg["opening"], cfg["title_frac"],
                          cfg["collage_frac"], cfg["gap_frac"])
+    img = draw_updated_stamp(img, cfg.get("updated_stamp", ""), cfg["opening"], cfg["mat"], now)
     if preview:
         out = quantize_spectra6(img)
         if mat_box:
