@@ -268,6 +268,11 @@ def main():
     os.chmod(MARKER, 0o644)
     if lock:
         lock.close()
+    try:                                     # real-time was for the card; the footer shares the CPU fairly
+        os.sched_setscheduler(0, os.SCHED_OTHER, os.sched_param(0))
+        os.setpriority(os.PRIO_PROCESS, 0, 0)
+    except (AttributeError, OSError):
+        pass
     if fast is not None:
         # Claim the footer now, before waiting for the network, so display.py's
         # boot run never drives the panel at the same time.

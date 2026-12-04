@@ -600,10 +600,12 @@ def boot_sequence(cfg, *, online=_online, clock_synced=_clock_synced, sleep=time
             _pending.append(t)
         else:
             boot_connected(cfg, push)
-    for _ in range(12):             # no clock on a Pi: let NTP set it before the "Updated" stamp
+    print("online", flush=True)
+    for _ in range(120):            # no clock on a Pi: let NTP set it (up to ~60 s) before the "Updated" stamp
         if clock_synced():
             break
-        sleep(5)
+        sleep(0.5)
+    print("clock set", flush=True)
     return True
 
 
@@ -729,6 +731,8 @@ def run(cfg, preview=None, force=False, use_signature=True, mat_box=False):
         return False
     if use_signature:
         try:
+            if force:
+                print("asking BirdWeather", flush=True)
             species = fetch_species(
                 cfg,
                 _auth(cfg),
