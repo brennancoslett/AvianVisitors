@@ -32,6 +32,8 @@ for path in sorted(glob.glob("/etc/NetworkManager/system-connections/*.nmconnect
     if c.get("connection", "type", fallback="") not in ("wifi", "802-11-wireless"):
         continue
     ssid = c.get("wifi", "ssid", fallback="")
+    if ssid and all(part.isdigit() for part in ssid.rstrip(";").split(";")) and ";" in ssid:
+        ssid = bytes(int(b) for b in ssid.rstrip(";").split(";")).decode("utf-8", "replace")   # NM's byte-list form
     psk = c.get("wifi-security", "psk", fallback="")
     prio = c.getint("connection", "autoconnect-priority", fallback=0)
     if not ssid or not (8 <= len(psk) <= 63) or '"' in psk:
@@ -61,6 +63,9 @@ mv /etc/wpa_supplicant/wpa_supplicant-wlan0.conf.new /etc/wpa_supplicant/wpa_sup
 install -d /etc/systemd/network
 printf '%s\n' '[Match]' 'Name=wlan0' '' '[Network]' 'DHCP=ipv4' '' '[DHCPv4]' 'ClientIdentifier=mac' \
   'UseDomains=yes' > /etc/systemd/network/25-wlan0.network
+# DNS: resolved uses the router's servers from DHCP, and these if none arrive.
+install -d /etc/systemd/resolved.conf.d
+printf '%s\n' '[Resolve]' 'FallbackDNS=1.1.1.1 8.8.8.8 9.9.9.9' > /etc/systemd/resolved.conf.d/birdframe.conf
 # network-online.target = wlan0 is up, not "every link".
 install -d /etc/systemd/system/systemd-networkd-wait-online.service.d
 printf '%s\n' '[Service]' 'ExecStart=' \
@@ -92,6 +97,8 @@ printf '%s\n' '[Unit]' 'Description=Restore NetworkManager unless the networkd s
   '' '[Install]' 'WantedBy=multi-user.target' > /etc/systemd/system/birdframe-net-guard.service
 
 systemctl daemon-reload
+systemctl reload dbus.service 2>/dev/null || true     # pick up resolved's D-Bus policy if just installed
+systemctl restart systemd-resolved.service
 systemctl enable birdframe-net-guard.service
 systemctl disable NetworkManager.service NetworkManager-wait-online.service NetworkManager-dispatcher.service \
   wpa_supplicant.service
