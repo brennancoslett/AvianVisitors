@@ -442,12 +442,17 @@ def load_state(path):
         return {"signature": None, "last_refresh": 0}
 
 
-def save_state(path, sig, when):
+def save_state(path, sig, when, **extra):
+    """Write the signature and refresh time, keeping any other saved keys
+    (such as capture_key) unless `extra` replaces them."""
     path = os.path.expanduser(path)
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    data = {k: v for k, v in load_state(path).items() if k not in ("signature", "last_refresh")}
+    data.update(extra)
+    data.update(signature=sig, last_refresh=when)
     tmp = path + ".tmp"
     with open(tmp, "w") as f:
-        json.dump({"signature": sig, "last_refresh": when}, f)
+        json.dump(data, f)
         f.flush()
         os.fsync(f.fileno())
     os.replace(tmp, path)  # atomic: a power cut can't leave a half-written file
@@ -592,6 +597,33 @@ def frame_url(url, bird_names):
 
 
 # --- run --------------------------------------------------------------------
+# Settings that change what the renderer draws (not where the panel puts it).
+CAPTURE_KEYS = ("species_source", "renderer", "collage_box", "label_min_px", "bird_outline_px", "bird_names",
+                "shoot_title", "shoot_subtitle", "shoot_mat", "shoot_small_floor", "shoot_count_exp")
+
+
+def capture_key(cfg, sig):
+    """Identifies a rendered collage: the birds (signature, which includes the
+    bundle) plus the drawing settings. None when there's no signature."""
+    if sig is None:
+        return None
+    material = json.dumps([sig, [cfg.get(k) for k in CAPTURE_KEYS]], sort_keys=True, default=str)
+    return hashlib.sha256(material.encode()).hexdigest()[:16]
+
+
+def reusable_capture(cfg, state, sig):
+    """The saved collage if it was rendered from these birds and settings."""
+    key = capture_key(cfg, sig)
+    path = os.path.join(os.path.expanduser(cfg["cache"]), "frame.png")
+    if key is None or state.get("capture_key") != key or not os.path.exists(path):
+        return None
+    try:
+        with Image.open(path) as im:
+            return im.convert("RGB")
+    except Exception:
+        return None
+
+
 def obtain_image(cfg, species=None, bundle=None, *, capture=None):
     bundle_options = (
         {}
@@ -693,9 +725,14 @@ def run(cfg, preview=None, force=False, use_signature=True, mat_box=False):
             return True
         print("refresh:", "changed" if changed else "heal")
 
+    reused = None if preview else reusable_capture(cfg, state, sig)
     try:
         capture = {}
-        img = obtain_image(cfg, species, bundle, capture=capture)
+        if reused is not None:      # same birds and drawing settings as the saved collage: skip the render
+            print("same birds as the last render; reusing it")
+            img = reused
+        else:
+            img = obtain_image(cfg, species, bundle, capture=capture)
         if "species" in capture:
             scope = birdweather_signature_scope(cfg) if cfg.get("species_source") == "birdweather" else ""
             sig = signature(capture["species"], scope)
@@ -722,7 +759,10 @@ def run(cfg, preview=None, force=False, use_signature=True, mat_box=False):
     except Exception as e:
         print(f"panel push failed: {e}", file=sys.stderr)
         return False
-    save_state(cfg["state"], sig if sig is not None else state.get("signature"), now)
+    extra = {}
+    if reused is None and cfg.get("species_source") == "birdweather" and sig is not None:
+        extra["capture_key"] = capture_key(cfg, sig)     # frame.png now holds this render
+    save_state(cfg["state"], sig if sig is not None else state.get("signature"), now, **extra)
     save_panel_copy(cfg, img)
     print("panel updated")
     return True

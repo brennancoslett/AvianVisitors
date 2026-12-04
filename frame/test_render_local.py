@@ -279,3 +279,51 @@ class BootCardSizeTests(unittest.TestCase):
         self.addCleanup(display.configure_panel, "")
         img = boot_card.card_image(dict(display.DEFAULTS, panel="e673", opening=0.89))
         self.assertEqual(img.size, (480, 800))
+
+
+class ReuseCaptureTests(unittest.TestCase):
+    def setUp(self):
+        import tempfile
+        from unittest import mock
+        import display
+        self.display, self.mock = display, mock
+        display.configure_panel("e673")
+        self.addCleanup(display.configure_panel, "")
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.cfg = dict(display.DEFAULTS, panel="e673", opening=0.89, species_source="birdweather", zip="58501",
+                        renderer="local", cache=self.tmp.name, state=os.path.join(self.tmp.name, "state.json"))
+        self.species = [{"sci": "Passer domesticus", "com": "House Sparrow", "n": 40}]
+
+    def _run(self, cfg=None):
+        from PIL import Image
+        cfg = cfg or self.cfg
+        rendered = []
+
+        def obtain(c, species, bundle, capture=None):
+            rendered.append(1)
+            img = Image.new("RGB", (880, 1600), (252, 252, 251))
+            img.paste((20, 20, 20), (300, 200, 580, 260))
+            img.paste((120, 60, 40), (200, 420, 680, 900))
+            img.save(os.path.join(c["cache"], "frame.png"))
+            return img
+        m = self.mock
+        with m.patch.object(self.display, "fetch_species", return_value=self.species), \
+                m.patch.object(self.display, "obtain_image", side_effect=obtain), \
+                m.patch.object(self.display, "push_panel"), \
+                m.patch("bundle_runtime.active_bundle", return_value=None):
+            self.assertTrue(self.display.run(cfg, force=True))
+        return len(rendered)
+
+    def test_same_birds_and_settings_reuse_the_saved_collage(self):
+        self.assertEqual(self._run(), 1)
+        self.assertEqual(self._run(), 0)
+
+    def test_new_drawing_settings_render_again(self):
+        self.assertEqual(self._run(), 1)
+        self.assertEqual(self._run(dict(self.cfg, label_min_px=16)), 1)
+
+    def test_other_birds_render_again(self):
+        self.assertEqual(self._run(), 1)
+        self.species = self.species + [{"sci": "Cyanocitta cristata", "com": "Blue Jay", "n": 9}]
+        self.assertEqual(self._run(), 1)
