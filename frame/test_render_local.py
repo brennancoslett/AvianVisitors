@@ -165,3 +165,27 @@ class ContentAlignTests(unittest.TestCase):
         _, oh = self.display.opening_size(0.89)
         self.assertEqual(self._top("top"), round((self.display.PANEL_H - oh * 0.92) / 2))
         self.assertGreater(self._top("center"), self._top("top"))
+
+
+class OutlineTests(unittest.TestCase):
+    def _compose(self, outline):
+        import io
+        import capture_art
+        from PIL import Image
+        art = Image.new("RGBA", (40, 40), (0, 0, 0, 0))
+        art.paste((240, 220, 80, 255), (10, 10, 30, 30))          # a pale square "bird"
+        buf = io.BytesIO()
+        art.save(buf, "PNG")
+        item = {"body": buf.getvalue(), "natural": [40, 40], "fit": "contain", "position": [0.5, 0.5],
+                "rect": [0, 0, 40, 40], "shadow": None, "outline": outline}
+        png = capture_art.compose_capture(Image.new("RGBA", (40, 40), (0, 0, 0, 0)), [item], (40, 40),
+                                          (252, 252, 251))
+        return Image.open(io.BytesIO(png)).convert("RGB")
+
+    def test_outline_draws_a_dark_rim_outside_the_bird(self):
+        plain = self._compose(None)
+        rimmed = self._compose({"color": [26, 22, 18, 255], "width": 2})
+        self.assertEqual(plain.getpixel((8, 20)), (252, 252, 251))
+        self.assertEqual(rimmed.getpixel((8, 20)), (26, 22, 18))     # just outside the edge
+        self.assertEqual(rimmed.getpixel((20, 20)), (240, 220, 80))  # the bird itself unchanged
+        self.assertEqual(rimmed.getpixel((5, 20)), (252, 252, 251))  # no further than `width`

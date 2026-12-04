@@ -61,6 +61,7 @@ opening = 0.7071       # opening height as a panel fraction; raise toward 0.98 f
 # bw_birds = 12           # top BirdWeather species to draw (default 10)
 # label_min_px = 14       # smallest bird-name size in CSS px (default 11); bigger reads better on the panel
 # content_align = "top"   # pin the title + collage to the top of the window
+# bird_outline_px = 1     # a thin dark rim around each bird so pale ones (goldfinch) stand off the paper
 # title_frac = 0.065   # title height, fraction of the opening height
 # collage_frac = 0.66  # collage width, fraction of the opening width
 # gap_frac = 0.1       # title-to-collage gap, fraction of the opening height

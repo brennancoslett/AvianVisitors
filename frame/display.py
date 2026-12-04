@@ -75,6 +75,7 @@ DEFAULTS = {
     "renderer": "browser",  # "local" draws BirdWeather collages without a browser (Pi Zero W)
     "collage_box": "tall",  # local renderer's collage box: "tall" (3.5x5 mat), "tall46" (4x6 mat), "classic"
     "label_min_px": 11,     # local renderer: smallest bird-name size, in CSS px (the browser uses 11)
+    "bird_outline_px": 0,   # local renderer: dark rim around each bird, in CSS px (0 = none)
     "shoot_title": None, "shoot_subtitle": None,
     "shoot_headline_px": 42, "shoot_eyebrow_px": 18, "shoot_lowercase": False,
     "shoot_mat": 0.04, "shoot_small_floor": 0.04, "shoot_count_exp": 0.65,
@@ -467,9 +468,11 @@ def obtain_image(cfg, species=None, bundle=None, *, capture=None):
             from render_local import render_birdweather
             box = cfg.get("collage_box", "tall")
             label_min_px = cfg.get("label_min_px", 11)
+            outline_px = cfg.get("bird_outline_px", 0)
 
             def shoot_birdweather(*args, **kwargs):
-                return render_birdweather(*args, box=box, label_min_px=label_min_px, **kwargs)
+                return render_birdweather(*args, box=box, label_min_px=label_min_px,
+                                          outline_px=outline_px, **kwargs)
         else:
             from shoot import shoot_birdweather
         if species is None:  # gate skipped (--no-signature): fetch the list to render

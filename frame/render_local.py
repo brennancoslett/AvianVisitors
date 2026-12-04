@@ -64,6 +64,7 @@ EYEBROW = {"top": 152.5 + 1.5, "box": 17.0, "line": 20.74, "px": 17, "spacing": 
 HEADLINE = {"top": 175.5, "box": 39.0, "line": 39.0, "px": 39, "spacing": 2.34, "color": (26, 22, 18)}
 EMPTY = {"px": 18, "spacing": 2.16, "line": 25.2, "color": (36, 36, 36), "gap": 28}
 SHADOW = {"color": [26, 22, 18, round(0.10 * 255)], "offset": [0, 2 * DSF], "blur": 6 * DSF}
+OUTLINE = [26, 22, 18, 255]   # the headline's ink; the panel draws it as solid black
 
 # apt.js constants, with shoot.py's BirdWeather capture-time rewrites.
 GRID_STRIDE = 4
@@ -480,7 +481,8 @@ def floor_counts(species, floor_frac=SMALL_FLOOR):
 
 def render(out, species, *, title="Avian Visitors", subtitle="Heard Today", rng=random.random,
            names=False, box="tall", cutout_resolver=None, dims_path=None, masks_path=None,
-           empty_text="no recent detections", cache_dir=None, log=None, label_min_px=None):
+           empty_text="no recent detections", cache_dir=None, log=None, label_min_px=None,
+           outline_px=0):
     """Write the capture shoot_birdweather() would (2x, 800 CSS px tall), without a browser.
     label_min_px raises the smallest name size (CSS px, browser default 11), like
     shoot.py's label_min_px does for apt.js."""
@@ -491,7 +493,7 @@ def render(out, species, *, title="Avian Visitors", subtitle="Heard Today", rng=
         try:
             return render(out, species, title=title, subtitle=subtitle, rng=rng, names=names, box=box,
                           cutout_resolver=cutout_resolver, dims_path=dims_path, masks_path=masks_path,
-                          empty_text=empty_text, cache_dir=cache_dir, log=log)
+                          empty_text=empty_text, cache_dir=cache_dir, log=log, outline_px=outline_px)
         finally:
             labels.LABEL_MIN_PX = default
     t0 = time.monotonic()
@@ -525,7 +527,10 @@ def render(out, species, *, title="Avian Visitors", subtitle="Heard Today", rng=
             images.append({"body": body, "natural": natural, "fit": "contain", "position": [0.5, 0.5],
                            "rect": [(cx0 + t["x"]) * DSF, (cy0 + t["y"]) * DSF,
                                     t["fullW"] * DSF, t["fullH"] * DSF],
-                           "shadow": SHADOW})
+                           "shadow": SHADOW,
+                           # outline_px (CSS px): a solid dark rim so pale birds read on the paper
+                           "outline": ({"color": OUTLINE, "width": max(1, round(outline_px * DSF))}
+                                       if outline_px else None)})
         if names:
             _labels().draw_labels(overlay, tiles, (cx0, cy0), DSF)
     else:  # the empty nest with its status line, centred in the collage box
@@ -556,14 +561,14 @@ def render(out, species, *, title="Avian Visitors", subtitle="Heard Today", rng=
 
 def render_birdweather(out, species, *, title=None, subtitle=None, bird_names=False, capture=None,
                        cutout_resolver=None, dims_path=None, masks_path=None, bundle_assets=None,
-                       timeout_ms=None, box="tall", label_min_px=None, **_look):
+                       timeout_ms=None, box="tall", label_min_px=None, outline_px=0, **_look):
     """Drop-in for shoot.shoot_birdweather() on a Pi without a browser."""
     if species is None:
         raise RuntimeError("render_birdweather needs a species list")
     render(out, species, title="Avian Visitors" if title is None else title,
            subtitle="Heard Today" if subtitle is None else subtitle, names=bool(bird_names), box=box,
            cutout_resolver=cutout_resolver, dims_path=dims_path, masks_path=masks_path,
-           log=lambda m: print(m, file=sys.stderr), label_min_px=label_min_px)
+           log=lambda m: print(m, file=sys.stderr), label_min_px=label_min_px, outline_px=outline_px)
     if capture is not None:
         capture["species"] = [dict(s) for s in species]
     return out
