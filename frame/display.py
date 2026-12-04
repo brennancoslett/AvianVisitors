@@ -74,6 +74,7 @@ DEFAULTS = {
     "shoot": False,         # or capture inline (needs a browser; the 3 A+ and Zero 2 W both handle it)
     "renderer": "browser",  # "local" draws BirdWeather collages without a browser (Pi Zero W)
     "collage_box": "tall",  # local renderer's collage box: "tall" (3.5x5 mat), "tall46" (4x6 mat), "classic"
+    "label_min_px": 11,     # local renderer: smallest bird-name size, in CSS px (the browser uses 11)
     "shoot_title": None, "shoot_subtitle": None,
     "shoot_headline_px": 42, "shoot_eyebrow_px": 18, "shoot_lowercase": False,
     "shoot_mat": 0.04, "shoot_small_floor": 0.04, "shoot_count_exp": 0.65,
@@ -86,6 +87,7 @@ DEFAULTS = {
     "title_frac": 0.065,    # title height as a fraction of the opening height
     "collage_frac": 0.66,   # max collage width as a fraction of the opening width
     "gap_frac": 0.1,        # title-to-collage gap as a fraction of the opening height
+    "content_align": "center",  # "top" pins the title + collage to the top of the opening
     "updated_stamp": "",    # strftime format for a "last updated" line under the collage; "" = off
     "quiet_start": 0, "quiet_end": 0,    # 0/0 = no quiet hours
     "heal_hours": 24,
@@ -272,7 +274,7 @@ TITLE_H_FRAC, COLLAGE_FRAC, GAP_FRAC = 0.065, 0.66, 0.1
 
 
 def mat_and_center(img, mat, opening, title_frac=TITLE_H_FRAC,
-                   collage_frac=COLLAGE_FRAC, gap_frac=GAP_FRAC):
+                   collage_frac=COLLAGE_FRAC, gap_frac=GAP_FRAC, align="center"):
     """Crop the title and collage, size each to a fraction of the opening,
     stack with a gap, and centre on the panel. Works from the full-resolution
     capture so the small 7.3" panel is resampled only once."""
@@ -327,7 +329,10 @@ def mat_and_center(img, mat, opening, title_frac=TITLE_H_FRAC,
     comp.paste(title, ((cw - title.width) // 2, 0))
     comp.paste(collage, (round(cw / 2 - ccx), title.height + gap))
     canvas = Image.new("RGB", (PANEL_W, PANEL_H), paper)
-    canvas.paste(comp, ((PANEL_W - comp.width) // 2, (PANEL_H - comp.height) // 2))
+    # "top" hands any room the collage leaves to the bottom of the opening
+    # instead of splitting it above the title and below the collage.
+    y = round((PANEL_H - box_h) / 2) if align == "top" else (PANEL_H - comp.height) // 2
+    canvas.paste(comp, ((PANEL_W - comp.width) // 2, y))
     return canvas
 
 
@@ -459,9 +464,10 @@ def obtain_image(cfg, species=None, bundle=None, *, capture=None):
         if cfg.get("renderer", "browser") == "local":
             from render_local import render_birdweather
             box = cfg.get("collage_box", "tall")
+            label_min_px = cfg.get("label_min_px", 11)
 
             def shoot_birdweather(*args, **kwargs):
-                return render_birdweather(*args, box=box, **kwargs)
+                return render_birdweather(*args, box=box, label_min_px=label_min_px, **kwargs)
         else:
             from shoot import shoot_birdweather
         if species is None:  # gate skipped (--no-signature): fetch the list to render
@@ -556,7 +562,7 @@ def run(cfg, preview=None, force=False, use_signature=True, mat_box=False):
         print(f"could not get image: {e}", file=sys.stderr)  # keep last panel image
         return False
     img = mat_and_center(img, cfg["mat"], cfg["opening"], cfg["title_frac"],
-                         cfg["collage_frac"], cfg["gap_frac"])
+                         cfg["collage_frac"], cfg["gap_frac"], cfg.get("content_align", "center"))
     img = draw_updated_stamp(img, cfg.get("updated_stamp", ""), cfg["opening"], cfg["mat"], now)
     if preview:
         out = quantize_spectra6(img)

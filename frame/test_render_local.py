@@ -129,3 +129,29 @@ class UpdatedStampTests(unittest.TestCase):
         self.assertLessEqual(diff[3], opening_bottom + 1)
         self.assertGreater(diff[0], 0)
         self.assertLess(diff[2], self.display.PANEL_W)
+
+
+class ContentAlignTests(unittest.TestCase):
+    def setUp(self):
+        import display
+        self.display = display
+        display.configure_panel("e673")
+        self.addCleanup(display.configure_panel, "")
+
+    def _capture(self):
+        from PIL import Image, ImageDraw
+        img = Image.new("RGB", (880, 1600), (252, 252, 251))
+        d = ImageDraw.Draw(img)
+        d.rectangle((300, 200, 580, 260), fill=(20, 20, 20))     # title
+        d.rectangle((200, 420, 680, 900), fill=(120, 60, 40))    # a short, wide collage
+        return img
+
+    def _top(self, align):
+        from PIL import ImageChops, Image
+        out = self.display.mat_and_center(self._capture(), 0.08, 0.89, 0.09, 0.95, 0.035, align)
+        return ImageChops.difference(out, Image.new("RGB", out.size, (252, 252, 251))).getbbox()[1]
+
+    def test_top_pins_the_title_to_the_top_of_the_content_box(self):
+        _, oh = self.display.opening_size(0.89)
+        self.assertEqual(self._top("top"), round((self.display.PANEL_H - oh * 0.92) / 2))
+        self.assertGreater(self._top("center"), self._top("top"))

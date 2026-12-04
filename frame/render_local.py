@@ -476,8 +476,20 @@ def floor_counts(species, floor_frac=SMALL_FLOOR):
 
 def render(out, species, *, title="Avian Visitors", subtitle="Heard Today", rng=random.random,
            names=False, box="tall", cutout_resolver=None, dims_path=None, masks_path=None,
-           empty_text="no recent detections", cache_dir=None, log=None):
-    """Write the capture shoot_birdweather() would (2x, 800 CSS px tall), without a browser."""
+           empty_text="no recent detections", cache_dir=None, log=None, label_min_px=None):
+    """Write the capture shoot_birdweather() would (2x, 800 CSS px tall), without a browser.
+    label_min_px raises the smallest name size (CSS px, browser default 11), like
+    shoot.py's label_min_px does for apt.js."""
+    if names and label_min_px is not None:
+        labels = _labels()
+        default = labels.LABEL_MIN_PX
+        labels.LABEL_MIN_PX = int(label_min_px)
+        try:
+            return render(out, species, title=title, subtitle=subtitle, rng=rng, names=names, box=box,
+                          cutout_resolver=cutout_resolver, dims_path=dims_path, masks_path=masks_path,
+                          empty_text=empty_text, cache_dir=cache_dir, log=log)
+        finally:
+            labels.LABEL_MIN_PX = default
     t0 = time.monotonic()
     geo = BOXES[box]
     vw = geo["vw"]
@@ -534,14 +546,14 @@ def render(out, species, *, title="Avian Visitors", subtitle="Heard Today", rng=
 
 def render_birdweather(out, species, *, title=None, subtitle=None, bird_names=False, capture=None,
                        cutout_resolver=None, dims_path=None, masks_path=None, bundle_assets=None,
-                       timeout_ms=None, box="tall", **_look):
+                       timeout_ms=None, box="tall", label_min_px=None, **_look):
     """Drop-in for shoot.shoot_birdweather() on a Pi without a browser."""
     if species is None:
         raise RuntimeError("render_birdweather needs a species list")
     render(out, species, title="Avian Visitors" if title is None else title,
            subtitle="Heard Today" if subtitle is None else subtitle, names=bool(bird_names), box=box,
            cutout_resolver=cutout_resolver, dims_path=dims_path, masks_path=masks_path,
-           log=lambda m: print(m, file=sys.stderr))
+           log=lambda m: print(m, file=sys.stderr), label_min_px=label_min_px)
     if capture is not None:
         capture["species"] = [dict(s) for s in species]
     return out
