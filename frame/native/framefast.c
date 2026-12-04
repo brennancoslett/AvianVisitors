@@ -10,6 +10,9 @@
  * Python versions if it can't.
  */
 #define PY_SSIZE_T_CLEAN
+/* Exact parity with Python needs every a*b+c rounded twice, never fused
+ * (native.py also passes -ffp-contract=off, which GCC needs). */
+#pragma STDC FP_CONTRACT OFF
 #include <Python.h>
 #include <float.h>
 #include <math.h>

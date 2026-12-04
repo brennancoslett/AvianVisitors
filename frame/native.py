@@ -17,6 +17,10 @@ import sysconfig
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SOURCE = os.path.join(HERE, "native", "framefast.c")
+# -ffp-contract=off: never fuse a*b+c into one fma. GCC does that by default in
+# GNU C mode wherever the target has fma (e.g. x86-64-v3), rounding once where
+# Python rounds twice, which made layouts differ in the last bit.
+CFLAGS = ["-O2", "-shared", "-fPIC", "-std=gnu99", "-ffp-contract=off"]
 
 
 def _compile(lib, cache, suffix):
@@ -27,7 +31,7 @@ def _compile(lib, cache, suffix):
     cc = shlex.split(sysconfig.get_config_var("CC") or "cc")
     os.makedirs(cache, exist_ok=True)
     tmp = f"{lib}.{os.getpid()}.tmp"
-    cmd = cc + ["-O2", "-shared", "-fPIC", "-std=gnu99", f"-I{include}", SOURCE, "-o", tmp, "-lm"]
+    cmd = cc + CFLAGS + [f"-I{include}", SOURCE, "-o", tmp, "-lm"]
     try:
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
     except (OSError, subprocess.SubprocessError):
@@ -59,7 +63,7 @@ def _build_and_load():
     except OSError:
         return None
     suffix = sysconfig.get_config_var("EXT_SUFFIX") or ".so"
-    tag = hashlib.sha256(src + suffix.encode() + sys.version.encode()).hexdigest()[:12]
+    tag = hashlib.sha256(src + suffix.encode() + sys.version.encode() + " ".join(CFLAGS).encode()).hexdigest()[:12]
     cache = os.environ.get("AVIAN_NATIVE_CACHE") or os.path.join(os.path.expanduser("~"), ".cache", "avian-frame")
     lib = os.path.join(cache, f"framefast-{tag}{suffix}")
     if not os.path.exists(lib) and not _compile(lib, cache, suffix):
