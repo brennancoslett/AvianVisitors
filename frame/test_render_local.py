@@ -732,3 +732,15 @@ class LocationLineTests(unittest.TestCase):
                 mock.patch.object(birdweather.urllib.request, "urlopen", side_effect=AssertionError("fetched")):
             self.assertEqual(birdweather.place("58103")["st"], "ND")
             self.assertEqual(birdweather.geocode("58103"), (46.8, -96.8))
+
+
+class TimerDropInTests(unittest.TestCase):
+    def test_boot_drop_in_keeps_the_repeat(self):
+        """An empty On*Sec= clears every timer of the unit, so a drop-in that
+        resets must restate the 15-minute repeat."""
+        here = os.path.dirname(os.path.abspath(__file__))
+        with open(os.path.join(here, "systemd", "birdframe-timer-boot.conf")) as f:
+            lines = [ln.strip() for ln in f if ln.strip() and not ln.startswith("#")]
+        resets = [ln for ln in lines if ln.startswith("On") and ln.endswith("=")]
+        if resets:
+            self.assertTrue(any(ln.startswith("OnUnitActiveSec=") and not ln.endswith("=") for ln in lines))
