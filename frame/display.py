@@ -28,7 +28,11 @@ from datetime import datetime
 
 from PIL import Image, ImageChops, ImageDraw
 
-import fsutil
+try:
+    import fsutil
+except ImportError:     # loaded by file path (tests) without frame/ on sys.path: find the siblings here
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import fsutil
 
 try:
     import tomllib
