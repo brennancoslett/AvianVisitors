@@ -688,6 +688,26 @@ class LocationLineTests(unittest.TestCase):
         ow, oh = self.display.opening_size(0.89)
         self.assertGreater(both[1], self.display.PANEL_H / 2 + oh / 2 - oh * 0.12)
 
+    def test_a_tall_collage_stops_above_the_line(self):
+        from PIL import Image, ImageDraw, ImageChops
+        self.display.configure_panel("e673")
+        self.addCleanup(self.display.configure_panel, "")
+        cap = Image.new("RGB", (880, 1600), (252, 252, 251))
+        d = ImageDraw.Draw(cap)
+        d.rectangle((300, 200, 580, 260), fill=(20, 20, 20))       # title
+        d.rectangle((340, 420, 540, 1500), fill=(120, 60, 40))     # a tall, narrow collage
+        args = ("Updated %b %-d", 0.89, 0.08, 22, 10, "Fargo, North Dakota")
+        self.assertEqual(self.display.stamp_reserve(*args[:5], ""), 0)
+        reserve = self.display.stamp_reserve(*args)
+        self.assertGreater(reserve, 0)
+        out = self.display.mat_and_center(cap, 0.08, 0.89, 0.10, 0.95, 0.035, "top", reserve)
+        birds_bottom = ImageChops.difference(out, Image.new("RGB", out.size, (252, 252, 251))).getbbox()[3]
+        self.display.draw_updated_stamp(out, "Updated %b %-d", 0.89, 0.08, 0, 22, 10, "Fargo, North Dakota")
+        line = ImageChops.difference(out, Image.new("RGB", out.size, (252, 252, 251))).crop(
+            (0, birds_bottom, out.width, out.height)).getbbox()
+        self.assertIsNotNone(line)
+        self.assertGreater(line[1], 3)                             # clear paper between birds and text
+
     def test_text_is_filled_from_the_zip(self):
         import birdweather
         from unittest import mock

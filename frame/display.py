@@ -307,10 +307,11 @@ TITLE_H_FRAC, COLLAGE_FRAC, GAP_FRAC = 0.065, 0.66, 0.1
 
 
 def mat_and_center(img, mat, opening, title_frac=TITLE_H_FRAC,
-                   collage_frac=COLLAGE_FRAC, gap_frac=GAP_FRAC, align="center"):
+                   collage_frac=COLLAGE_FRAC, gap_frac=GAP_FRAC, align="center", reserve=0):
     """Crop the title and collage, size each to a fraction of the opening,
     stack with a gap, and centre on the panel. Works from the full-resolution
-    capture so the small 7.3" panel is resampled only once."""
+    capture so the small 7.3" panel is resampled only once. `reserve` keeps
+    that many px free at the bottom of the box (for the location line)."""
     img = img.convert("RGB")
     paper = _paper(img)
     mask = ImageChops.difference(img, Image.new("RGB", img.size, paper))
@@ -345,7 +346,7 @@ def mat_and_center(img, mat, opening, title_frac=TITLE_H_FRAC,
     # title stays a consistent size whether the collage is tall or compact
     # instead of ballooning when the collage happens to be short.
     coll = img.crop(cb)
-    cs = min(box_w * collage_frac / coll.width, (box_h - title.height - gap) / coll.height)
+    cs = min(box_w * collage_frac / coll.width, (box_h - title.height - gap - reserve) / coll.height)
     collage = coll.resize((max(1, round(coll.width * cs)), max(1, round(coll.height * cs))), Image.LANCZOS)
     ccx = _centroid_x(collage, paper)  # centre the collage by ink weight, not bbox
     half = max(ccx, collage.width - ccx)
@@ -387,7 +388,19 @@ def location_text(cfg, timeout=10):
         return ""
 
 
-def draw_updated_stamp(img, fmt, opening, mat, when, px=0, offset=0, above=""):
+def stamp_reserve(fmt, opening, mat, px=0, offset=0, above="", pad=6):
+    """How far the location line reaches up into the content box, plus `pad`:
+    the room mat_and_center keeps clear so no bird can touch it."""
+    if not (fmt and above):
+        return 0
+    probe = Image.new("L", (PANEL_W, PANEL_H), 0)
+    draw_updated_stamp(probe, fmt, opening, mat, 0, px, offset, above, fill=255)
+    top = probe.getbbox()[1]
+    ow, oh = opening_size(opening)
+    return max(0, round(PANEL_H / 2 + oh * (1 - mat) / 2 - top + pad))
+
+
+def draw_updated_stamp(img, fmt, opening, mat, when, px=0, offset=0, above="", fill=(26, 26, 28)):
     """Write when the panel was last redrawn, small and centred in the mat
     margin under the content. Shows the refresh time, not the last detection:
     the frame redraws whenever the birds change and at least every heal_hours,
@@ -414,12 +427,12 @@ def draw_updated_stamp(img, fmt, opening, mat, when, px=0, offset=0, above=""):
     l, t, r, b = draw.textbbox((0, 0), text, font=font)
     y_mid = PANEL_H / 2 + oh / 2 - margin / 2 - offset
     # The panel's black ink, so small type stays solid instead of dithering.
-    draw.text(((PANEL_W - (r - l)) / 2 - l, y_mid - (b - t) / 2 - t), text, font=font, fill=(26, 26, 28))
+    draw.text(((PANEL_W - (r - l)) / 2 - l, y_mid - (b - t) / 2 - t), text, font=font, fill=fill)
     if above:
         al, at, ar, ab = draw.textbbox((0, 0), above, font=font)
         gap = round(px * 0.35)
         bottom = y_mid - (b - t) / 2 - gap      # just over the stamp's tallest letter
-        draw.text(((PANEL_W - (ar - al)) / 2 - al, bottom - ab), above, font=font, fill=(26, 26, 28))
+        draw.text(((PANEL_W - (ar - al)) / 2 - al, bottom - ab), above, font=font, fill=fill)
     return img
 
 
@@ -841,14 +854,16 @@ def run(cfg, preview=None, force=False, use_signature=True, mat_box=False):
     except Exception as e:
         print(f"could not get image: {e}", file=sys.stderr)  # keep last panel image
         return False
+    place = location_text(cfg)
+    stamp = (cfg.get("updated_stamp", ""), cfg["opening"], cfg["mat"])
+    stamp_size = (cfg.get("updated_stamp_px", 0), cfg.get("updated_stamp_offset", 0))
     img = mat_and_center(img, cfg["mat"], cfg["opening"], cfg["title_frac"],
-                         cfg["collage_frac"], cfg["gap_frac"], cfg.get("content_align", "center"))
+                         cfg["collage_frac"], cfg["gap_frac"], cfg.get("content_align", "center"),
+                         stamp_reserve(*stamp, *stamp_size, place))
     if cfg.pop("_wait_clock", False) and cfg.get("updated_stamp"):
         wait_for_clock()
         now = time.time()
-    img = draw_updated_stamp(img, cfg.get("updated_stamp", ""), cfg["opening"], cfg["mat"], now,
-                             cfg.get("updated_stamp_px", 0), cfg.get("updated_stamp_offset", 0),
-                             location_text(cfg))
+    img = draw_updated_stamp(img, *stamp, now, *stamp_size, place)
     if preview:
         out = quantize_spectra6(img)
         if mat_box:
