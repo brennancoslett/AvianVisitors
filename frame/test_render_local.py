@@ -573,3 +573,96 @@ class FooterClaimTests(unittest.TestCase):
         t0 = time.monotonic()
         display.finish_pending(markers=(claim,))
         self.assertGreaterEqual(time.monotonic() - t0, 0.25)   # waited for the claim to clear
+
+
+class AutoZipTests(unittest.TestCase):
+    """auto_zip: one lookup per router, never on a phone hotspot, fallbacks on failure."""
+
+    def setUp(self):
+        import tempfile
+        self.dir = tempfile.mkdtemp()
+        self.path = os.path.join(self.dir, "location.json")
+        self.lookups = 0
+
+    def find(self, result):
+        def go():
+            self.lookups += 1
+            return result
+        return go
+
+    def test_route_and_arp_parsing(self):
+        import locate
+        route = os.path.join(self.dir, "route")
+        arp = os.path.join(self.dir, "arp")
+        with open(route, "w") as f:
+            f.write("Iface\tDestination\tGateway\tFlags\n"
+                    "wlan0\t00000000\t0101A8C0\t0003\n"
+                    "wlan0\t0001A8C0\t00000000\t0001\n")
+        with open(arp, "w") as f:
+            f.write("IP address HW type Flags HW address Mask Device\n"
+                    "192.168.1.1 0x1 0x2 D8:B3:70:FE:34:15 * wlan0\n")
+        self.assertEqual(locate.gateway(route), "192.168.1.1")
+        self.assertEqual(locate.gateway_mac("192.168.1.1", arp), "d8:b3:70:fe:34:15")
+        self.assertEqual(locate.gateway(os.path.join(self.dir, "missing")), "")
+
+    def test_lookup_once_per_network_then_cached(self):
+        import locate
+        bis = {"zip": "58501", "country": "us", "place": "Bismarck, North Dakota"}
+        got = locate.resolve(self.path, ("94107", "us"), net=lambda: ("aa", False), find=self.find(bis))
+        self.assertEqual((got["zip"], got["how"]), ("58501", "looked up"))
+        got = locate.resolve(self.path, ("94107", "us"), net=lambda: ("aa", False), find=self.find(None))
+        self.assertEqual((got["zip"], got["how"]), ("58501", "cached"))
+        self.assertEqual(self.lookups, 1)
+
+    def test_hotspot_keeps_last_network(self):
+        import locate
+        fargo = {"zip": "58103", "country": "us", "place": "Fargo"}
+        locate.resolve(self.path, ("58501", "us"), net=lambda: ("home", False), find=self.find(fargo))
+        got = locate.resolve(self.path, ("58501", "us"), net=lambda: ("phone", True),
+                             find=self.find({"zip": "80202", "country": "us", "place": "Denver"}))
+        self.assertEqual(got["zip"], "58103")
+        self.assertEqual(self.lookups, 1)
+
+    def test_failure_falls_back_to_config(self):
+        import locate
+        got = locate.resolve(self.path, ("58501", "us"), net=lambda: ("new", False), find=self.find(None))
+        self.assertEqual((got["zip"], got["how"]), ("58501", "configured"))
+        got = locate.resolve(self.path, ("58501", "us"), net=lambda: ("", False), find=self.find(None))
+        self.assertEqual(got["zip"], "58501")
+
+    def test_stale_entry_is_refreshed(self):
+        import locate
+        a = {"zip": "58103", "country": "us", "place": "Fargo"}
+        b = {"zip": "58102", "country": "us", "place": "Fargo"}
+        locate.resolve(self.path, ("", "us"), net=lambda: ("k", False), find=self.find(a), now=lambda: 0)
+        late = locate.MAX_AGE + 1
+        got = locate.resolve(self.path, ("", "us"), net=lambda: ("k", False), find=self.find(None), now=lambda: late)
+        self.assertEqual((got["zip"], got["how"]), ("58103", "cached (stale)"))
+        got = locate.resolve(self.path, ("", "us"), net=lambda: ("k", False), find=self.find(b), now=lambda: late)
+        self.assertEqual(got["zip"], "58102")
+
+    def test_lookup_parses_and_validates(self):
+        import io
+        import locate
+
+        class Resp(io.BytesIO):
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+        bodies = iter([b'{"postal": "Fargo", "country": "US"}',
+                       b'{"postal": "58103", "country_code": "US", "city": "Fargo", "region": "North Dakota"}'])
+        got = locate.lookup(opener=lambda req, timeout: Resp(next(bodies)))
+        self.assertEqual(got, {"zip": "58103", "country": "us", "place": "Fargo, North Dakota"})
+
+    def test_display_applies_it_only_when_asked(self):
+        import display
+        cfg = dict(display.DEFAULTS, species_source="birdweather", zip="58501", cache=self.dir)
+        found = {"zip": "58103", "country": "us", "place": "Fargo", "how": "looked up"}
+        display.apply_auto_zip(cfg, resolve=lambda p, fb: found)
+        self.assertEqual(cfg["zip"], "58501")
+        cfg["auto_zip"] = True
+        display.apply_auto_zip(cfg, resolve=lambda p, fb: found)
+        self.assertEqual(cfg["zip"], "58103")

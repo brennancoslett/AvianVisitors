@@ -73,6 +73,7 @@ DEFAULTS = {
     "bw_station_id": "",    # public BirdWeather station ID (use instead of zip)
     "bw_days": 7,           # BirdWeather lookback window, in days
     "bw_country": "us",     # geocoder country for the ZIP
+    "auto_zip": False,      # find the ZIP from the Wi-Fi's location (locate.py); zip is the fallback
     "bw_birds": 10,         # how many of the top BirdWeather species to draw
     "hours": 24,
     "image": "",            # local PNG written by the shooter
@@ -162,6 +163,25 @@ def birdweather_locator(cfg):
     if has_zip:
         return "zip", zip_code.strip()
     raise ValueError("BirdWeather config needs bw_station_id or zip")
+
+
+def apply_auto_zip(cfg, resolve=None):
+    """auto_zip: point the BirdWeather ZIP at wherever the frame's network is."""
+    if not cfg.get("auto_zip") or cfg.get("species_source") != "birdweather" or cfg.get("bw_station_id"):
+        return
+    try:
+        if resolve is None:
+            import locate
+            resolve = locate.resolve
+        path = os.path.join(os.path.expanduser(cfg["cache"]), "location.json")
+        found = resolve(path, (cfg.get("zip", ""), cfg.get("bw_country", "us")))
+    except Exception as e:
+        print(f"auto_zip failed: {e}", file=sys.stderr)
+        return
+    if found.get("zip"):
+        cfg["zip"], cfg["bw_country"] = found["zip"], found["country"]
+        place = f" ({found['place']})" if found.get("place") else ""
+        print(f"location: {found['zip']}{place}, {found['how']}", flush=True)
 
 
 def birdweather_signature_scope(cfg):
@@ -749,6 +769,7 @@ def run(cfg, preview=None, force=False, use_signature=True, mat_box=False):
     except Exception as error:
         print(f"active bundle validation failed: {error}", file=sys.stderr)
         return False
+    apply_auto_zip(cfg)
     if use_signature:
         try:
             if force:
