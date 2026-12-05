@@ -79,10 +79,11 @@ printf 'brcmfmac\n' > /etc/modules-load.d/birdframe-wifi.conf
 
 # Frame units: the early card, sooner first check, priorities.
 install -m 0644 "$HERE/birdframe-card.service" /etc/systemd/system/birdframe-card.service
+install -m 0644 "$HERE/birdframe-boot.service" /etc/systemd/system/birdframe-boot.service
 install -D -m 0644 "$HERE/birdframe-timer-boot.conf" /etc/systemd/system/birdframe.timer.d/boot.conf
 install -D -m 0644 "$HERE/birdframe-service-priority.conf" /etc/systemd/system/birdframe.service.d/priority.conf
 systemctl daemon-reload
-systemctl enable birdframe-card.service >/dev/null
+systemctl enable birdframe-card.service birdframe-boot.service >/dev/null
 
 # Firmware: no GPU desktop driver, audio, camera/display probing or Bluetooth;
 # minimum GPU memory; no initramfs (this kernel has the SD card and ext4

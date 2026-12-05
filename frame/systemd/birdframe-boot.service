@@ -1,0 +1,23 @@
+# The boot redraw (display.py's boot_status run) without waiting for
+# network-online.target: Python loads while Wi-Fi connects (~12 s on a Pi Zero
+# W) and display.py waits for the internet itself. birdframe.timer's first
+# check comes later (birdframe-timer-boot.conf) and skips if this still holds
+# the render lock. Paths assume the frame user is "bird".
+# Install: sudo cp systemd/birdframe-boot.service /etc/systemd/system/ && sudo systemctl enable birdframe-boot
+[Unit]
+Description=AvianVisitors frame boot redraw
+After=local-fs.target birdframe-card.service
+ConditionPathExists=/home/bird/.birdframe/config.toml
+
+[Service]
+Type=oneshot
+User=bird
+WorkingDirectory=/home/bird/AvianVisitors/frame
+ExecStart=/home/bird/AvianVisitors/frame/.venv/bin/python /home/bird/AvianVisitors/frame/display.py --config /home/bird/.birdframe/config.toml
+Environment=PYTHONUNBUFFERED=1
+EnvironmentFile=-/etc/avian-birdframe/environment
+Nice=-5
+TimeoutStartSec=600
+
+[Install]
+WantedBy=multi-user.target

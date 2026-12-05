@@ -494,7 +494,18 @@ def first_run_this_boot(cfg, boot_id_path="/proc/sys/kernel/random/boot_id"):
     return True
 
 
+def _have_route():
+    """True once some interface carries the default route (cheap; no network I/O)."""
+    try:
+        with open("/proc/net/route") as f:
+            return any(line.split()[1:2] == ["00000000"] for line in f.readlines()[1:])
+    except OSError:
+        return True                 # can't tell: let the probe decide
+
+
 def _online(timeout=15):
+    if not _have_route():
+        return False
     try:
         urllib.request.urlopen(urllib.request.Request(BOOT_PROBE, method="HEAD"), timeout=timeout).close()
         return True
@@ -590,7 +601,7 @@ def boot_sequence(cfg, *, online=_online, clock_synced=_clock_synced, sleep=time
                         "The frame can't get online. Check that the Wi-Fi router is on and has a 2.4 GHz "
                         "network. It keeps trying every 15 minutes and shows the birds once it's back.", push)
             return False
-        sleep(10)
+        sleep(0.5)
     footer_elsewhere = any(os.path.exists(m) for m in (BOOT_FOOTER_CLAIM, BOOT_FOOTER_BUSY, BOOT_FOOTER_SHOWN))
     if early_card and cfg.get("panel") == "e673" and not footer_elsewhere:
         if background:      # the refresh is ~16 s of waiting on the panel: fetch and render meanwhile
