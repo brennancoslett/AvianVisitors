@@ -358,7 +358,7 @@ def draw_updated_stamp(img, fmt, opening, mat, when, px=0, offset=0):
     px = int(px) or max(10, round(min(margin * 0.62, oh * 0.024)))
     path = None
     try:
-        from render_local import _font_file
+        from fonts import _font_file          # not render_local: that would import numpy just for this
         path = _font_file("italic")
     except Exception:
         pass
@@ -601,12 +601,17 @@ def boot_sequence(cfg, *, online=_online, clock_synced=_clock_synced, sleep=time
         else:
             boot_connected(cfg, push)
     print("online", flush=True)
-    for _ in range(120):            # no clock on a Pi: let NTP set it (up to ~60 s) before the "Updated" stamp
+    cfg["_wait_clock"] = True       # wait for NTP only right before the "Updated" stamp
+    return True
+
+
+def wait_for_clock(clock_synced=_clock_synced, sleep=time.sleep):
+    """No clock on a Pi: let NTP set it (up to ~60 s) before stamping the time."""
+    for _ in range(120):
         if clock_synced():
             break
         sleep(0.5)
     print("clock set", flush=True)
-    return True
 
 
 def in_quiet_hours(cfg, hour):
@@ -777,6 +782,9 @@ def run(cfg, preview=None, force=False, use_signature=True, mat_box=False):
         return False
     img = mat_and_center(img, cfg["mat"], cfg["opening"], cfg["title_frac"],
                          cfg["collage_frac"], cfg["gap_frac"], cfg.get("content_align", "center"))
+    if cfg.pop("_wait_clock", False) and cfg.get("updated_stamp"):
+        wait_for_clock()
+        now = time.time()
     img = draw_updated_stamp(img, cfg.get("updated_stamp", ""), cfg["opening"], cfg["mat"], now,
                              cfg.get("updated_stamp_px", 0), cfg.get("updated_stamp_offset", 0))
     if preview:
