@@ -77,6 +77,8 @@ Each one enables SPI + I2C, installs the deps and a systemd timer, writes `~/.bi
 
 A frame that will move (a gift set up in one house and hung in another) can find its own ZIP: add `auto_zip = true` to the config and keep `zip` as the fallback. The first time the frame meets a router it looks up its public IP's location (ipinfo.io, then ipapi.co; keyless) and caches the answer for that router for 30 days in `~/.birdframe/location.json`. It never looks up from an iPhone hotspot, because a cellular IP can place a phone hundreds of miles off; on a hotspot it keeps the last town it found. The journal logs which ZIP it chose and why (`location: 58103 (Fargo, North Dakota), looked up`). IP location is right to the city, not the street, which suits the 15–50 mile BirdWeather search.
 
+To name the town on the frame, set `location_line = "{city}, {state}"` (or `{st}` for the state's abbreviation, `{zip}` for the ZIP). It's drawn just above the `updated_stamp` line, from the ZIP actually used, so with `auto_zip` it follows the frame.
+
 The default layout matches the A5 opening in the frame listed above. If you use a different mat or a bare panel, set `opening` in `~/.birdframe/config.toml`; `0.7071` preserves the current A5 dimensions, while values up to about `0.98` use more of the panel. This one setting scales a fixed 1:sqrt(2) opening, not width and height independently. For a B5 opening, `0.84` is a useful starting point, but check it against your physical mat.
 
 ### 7.3" panel

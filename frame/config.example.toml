@@ -70,6 +70,7 @@ opening = 0.7071       # opening height as a panel fraction; raise toward 0.98 f
 # gap_frac = 0.1       # title-to-collage gap, fraction of the opening height
 # updated_stamp = "Updated %b %-d, %-I:%M %p"   # small "last updated" line under the collage (strftime; "" = off)
 # updated_stamp_px = 22  # its size in panel px (0 = fit the mat margin)
+# location_line = "{city}, {state}"   # the ZIP's town just above that line ({city} {state} {st} {zip}; "" = off)
 
 # --- Refresh cadence --------------------------------------------------------
 # The panel refreshes only when the species set or a count bracket changes,

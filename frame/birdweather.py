@@ -105,29 +105,26 @@ def station_location(value, timeout=20):
         raise BirdWeatherError("BirdWeather did not return this station's location") from error
 
 
-def geocode(zip_code, country="us", timeout=20):
-    """ZIP / postal code to (lat, lon) via the keyless zippopotam.us gazetteer.
-    A ZIP's coordinates never move, so the result is cached on disk and the
-    frame geocodes once rather than on every 15-minute refresh."""
-    zip_code = zip_code.strip()
-    key = f"{country}/{zip_code}".lower()
-    store = {}
+def _geo_store():
     try:
         with open(_GEO_CACHE) as f:
             loaded = json.load(f)
-        if isinstance(loaded, dict):
-            store = loaded
-            hit = store.get(key)
-            if isinstance(hit, list) and len(hit) == 2:  # shape-guard a hand-edited / stale entry
-                return float(hit[0]), float(hit[1])
+        return loaded if isinstance(loaded, dict) else {}
     except Exception:
-        store = {}
+        return {}
+
+
+def _gazetteer(zip_code, country, timeout):
+    """Look the ZIP up and cache its coordinates and town; returns the store."""
+    key = f"{country}/{zip_code}".lower()
     url = f"{GEOCODER}/{country}/{urllib.parse.quote(zip_code)}"
     req = urllib.request.Request(url, headers={"User-Agent": "AvianVisitors-frame/1.0"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         place = json.loads(r.read(200_000))["places"][0]
-    lat, lon = float(place["latitude"]), float(place["longitude"])
-    store[key] = [lat, lon]
+    store = _geo_store()
+    store[key] = [float(place["latitude"]), float(place["longitude"])]
+    store[key + "#place"] = {"city": str(place.get("place name", "")), "state": str(place.get("state", "")),
+                             "st": str(place.get("state abbreviation", ""))}
     try:
         os.makedirs(os.path.dirname(_GEO_CACHE), exist_ok=True)
         tmp = _GEO_CACHE + ".tmp"
@@ -136,7 +133,30 @@ def geocode(zip_code, country="us", timeout=20):
         os.replace(tmp, _GEO_CACHE)  # atomic, like display.py's state write
     except Exception:
         pass
-    return lat, lon
+    return store
+
+
+def geocode(zip_code, country="us", timeout=20):
+    """ZIP / postal code to (lat, lon) via the keyless zippopotam.us gazetteer.
+    A ZIP's coordinates never move, so the result is cached on disk and the
+    frame geocodes once rather than on every 15-minute refresh."""
+    zip_code = zip_code.strip()
+    key = f"{country}/{zip_code}".lower()
+    hit = _geo_store().get(key)
+    if not (isinstance(hit, list) and len(hit) == 2):  # shape-guard a hand-edited / stale entry
+        hit = _gazetteer(zip_code, country, timeout)[key]
+    return float(hit[0]), float(hit[1])
+
+
+def place(zip_code, country="us", timeout=20):
+    """The ZIP's town, {"city": "Fargo", "state": "North Dakota", "st": "ND"},
+    from the same cached lookup as geocode()."""
+    zip_code = zip_code.strip()
+    key = f"{country}/{zip_code}".lower() + "#place"
+    hit = _geo_store().get(key)
+    if not (isinstance(hit, dict) and hit.get("city")):    # cached before towns were kept
+        hit = _gazetteer(zip_code, country, timeout).get(key)
+    return hit
 
 
 def bbox(lat, lon, miles):

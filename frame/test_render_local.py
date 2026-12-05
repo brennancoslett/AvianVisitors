@@ -666,3 +666,49 @@ class AutoZipTests(unittest.TestCase):
         cfg["auto_zip"] = True
         display.apply_auto_zip(cfg, resolve=lambda p, fb: found)
         self.assertEqual(cfg["zip"], "58103")
+
+
+class LocationLineTests(unittest.TestCase):
+    """location_line: the ZIP's town, set just above the updated stamp."""
+
+    def setUp(self):
+        import display
+        self.display = display
+
+    def _ink(self, above):
+        from PIL import Image, ImageChops
+        img = Image.new("RGB", (self.display.PANEL_W, self.display.PANEL_H), (252, 252, 251))
+        self.display.draw_updated_stamp(img, "Updated %b %-d", 0.89, 0.08, 1796413088, 22, 10, above)
+        return ImageChops.difference(img, Image.new("RGB", img.size, (252, 252, 251))).getbbox()
+
+    def test_line_sits_above_the_stamp_and_inside_the_opening(self):
+        plain, both = self._ink(""), self._ink("Fargo, North Dakota")
+        self.assertEqual(plain[3], both[3])                 # the stamp hasn't moved
+        self.assertLess(both[1], plain[1] - 15)             # a whole line higher
+        ow, oh = self.display.opening_size(0.89)
+        self.assertGreater(both[1], self.display.PANEL_H / 2 + oh / 2 - oh * 0.12)
+
+    def test_text_is_filled_from_the_zip(self):
+        import birdweather
+        from unittest import mock
+        cfg = dict(self.display.DEFAULTS, species_source="birdweather", zip="58103",
+                   location_line="{city}, {st} {zip}")
+        town = {"city": "Fargo", "state": "North Dakota", "st": "ND"}
+        with mock.patch.object(birdweather, "place", return_value=town):
+            self.assertEqual(self.display.location_text(cfg), "Fargo, ND 58103")
+            self.assertEqual(self.display.location_text(dict(cfg, location_line="")), "")
+        with mock.patch.object(birdweather, "place", side_effect=OSError("offline")):
+            self.assertEqual(self.display.location_text(cfg), "")
+
+    def test_place_reuses_the_geocode_cache(self):
+        import tempfile
+        import birdweather
+        from unittest import mock
+        path = os.path.join(tempfile.mkdtemp(), "geocode.json")
+        with open(path, "w") as f:
+            json.dump({"us/58103": [46.8, -96.8],
+                       "us/58103#place": {"city": "Fargo", "state": "North Dakota", "st": "ND"}}, f)
+        with mock.patch.object(birdweather, "_GEO_CACHE", path), \
+                mock.patch.object(birdweather.urllib.request, "urlopen", side_effect=AssertionError("fetched")):
+            self.assertEqual(birdweather.place("58103")["st"], "ND")
+            self.assertEqual(birdweather.geocode("58103"), (46.8, -96.8))

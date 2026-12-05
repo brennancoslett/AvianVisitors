@@ -99,6 +99,7 @@ DEFAULTS = {
     "updated_stamp": "",    # strftime format for a "last updated" line under the collage; "" = off
     "updated_stamp_px": 0,  # its size in panel px; 0 = fit the mat margin
     "updated_stamp_offset": 0,  # lift it this many panel px (if the mat's window is a touch short)
+    "location_line": "",    # a line above the stamp naming the ZIP's town: {city}, {state}, {st}, {zip}; "" = off
     "boot_status": False,   # first run after a boot: show "Starting up", wait for the internet, redraw
     "panel_speed": "",      # Inky refresh for the birds: "normal", "medium", "fast" ("" = the library's)
     "card_speed": "fast",   # refresh for status cards: mostly black and white, so fast loses nothing
@@ -368,11 +369,30 @@ def mat_and_center(img, mat, opening, title_frac=TITLE_H_FRAC,
     return canvas
 
 
-def draw_updated_stamp(img, fmt, opening, mat, when, px=0, offset=0):
+def location_text(cfg, timeout=10):
+    """location_line filled in with the BirdWeather ZIP's town, or "" (off,
+    station mode, or the town couldn't be found)."""
+    fmt = cfg.get("location_line")
+    if not fmt or cfg.get("species_source") != "birdweather":
+        return ""
+    try:
+        kind, value = birdweather_locator(cfg)
+        if kind != "zip":
+            return ""
+        import birdweather
+        town = birdweather.place(value, cfg.get("bw_country", "us"), timeout)
+        return fmt.format(zip=value, **town) if town else ""
+    except Exception as e:
+        print(f"location line: {e}", file=sys.stderr)
+        return ""
+
+
+def draw_updated_stamp(img, fmt, opening, mat, when, px=0, offset=0, above=""):
     """Write when the panel was last redrawn, small and centred in the mat
     margin under the content. Shows the refresh time, not the last detection:
     the frame redraws whenever the birds change and at least every heal_hours,
-    so a stamp much older than that means the frame has stopped updating."""
+    so a stamp much older than that means the frame has stopped updating.
+    `above` is an optional line (the location) set just over it."""
     if not fmt:
         return img
     from PIL import ImageFont
@@ -395,6 +415,11 @@ def draw_updated_stamp(img, fmt, opening, mat, when, px=0, offset=0):
     y_mid = PANEL_H / 2 + oh / 2 - margin / 2 - offset
     # The panel's black ink, so small type stays solid instead of dithering.
     draw.text(((PANEL_W - (r - l)) / 2 - l, y_mid - (b - t) / 2 - t), text, font=font, fill=(26, 26, 28))
+    if above:
+        al, at, ar, ab = draw.textbbox((0, 0), above, font=font)
+        gap = round(px * 0.35)
+        bottom = y_mid - (b - t) / 2 - gap      # just over the stamp's tallest letter
+        draw.text(((PANEL_W - (ar - al)) / 2 - al, bottom - ab), above, font=font, fill=(26, 26, 28))
     return img
 
 
@@ -822,7 +847,8 @@ def run(cfg, preview=None, force=False, use_signature=True, mat_box=False):
         wait_for_clock()
         now = time.time()
     img = draw_updated_stamp(img, cfg.get("updated_stamp", ""), cfg["opening"], cfg["mat"], now,
-                             cfg.get("updated_stamp_px", 0), cfg.get("updated_stamp_offset", 0))
+                             cfg.get("updated_stamp_px", 0), cfg.get("updated_stamp_offset", 0),
+                             location_text(cfg))
     if preview:
         out = quantize_spectra6(img)
         if mat_box:
