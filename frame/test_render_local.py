@@ -737,7 +737,7 @@ class LocationLineTests(unittest.TestCase):
 class TimerDropInTests(unittest.TestCase):
     def test_boot_drop_in_keeps_the_repeat(self):
         """An empty On*Sec= clears every timer of the unit, so a drop-in that
-        resets must restate the 15-minute repeat."""
+        resets must restate the 30-minute repeat."""
         here = os.path.dirname(os.path.abspath(__file__))
         with open(os.path.join(here, "systemd", "birdframe-timer-boot.conf")) as f:
             lines = [ln.strip() for ln in f if ln.strip() and not ln.startswith("#")]

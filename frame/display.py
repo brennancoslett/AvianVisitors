@@ -661,7 +661,7 @@ def boot_sequence(cfg, *, online=_online, clock_synced=_clock_synced, sleep=time
         if monotonic() - t0 >= BOOT_ONLINE_WAIT:
             show_status(cfg, "error", "No internet yet",
                         "The frame can't get online. Check that the Wi-Fi router is on and has a 2.4 GHz "
-                        "network. It keeps trying every 15 minutes and shows the birds once it's back.", push)
+                        "network. It keeps trying every 30 minutes and shows the birds once it's back.", push)
             return False
         sleep(0.5)
     footer_elsewhere = any(os.path.exists(m) for m in (BOOT_FOOTER_CLAIM, BOOT_FOOTER_BUSY, BOOT_FOOTER_SHOWN))

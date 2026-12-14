@@ -139,7 +139,7 @@ def _gazetteer(zip_code, country, timeout):
 def geocode(zip_code, country="us", timeout=20):
     """ZIP / postal code to (lat, lon) via the keyless zippopotam.us gazetteer.
     A ZIP's coordinates never move, so the result is cached on disk and the
-    frame geocodes once rather than on every 15-minute refresh."""
+    frame geocodes once rather than on every 30-minute refresh."""
     zip_code = zip_code.strip()
     key = f"{country}/{zip_code}".lower()
     hit = _geo_store().get(key)

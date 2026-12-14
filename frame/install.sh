@@ -606,7 +606,7 @@ fi
     printf "%s\n" "[Timer]"
     printf "%s\n" "OnActiveSec=2min"
     printf "%s\n" "OnBootSec=2min"
-    printf "%s\n" "OnUnitActiveSec=15min"
+    printf "%s\n" "OnUnitActiveSec=30min"
     printf "%s\n\n" "Persistent=true"
     printf "%s\n" "[Install]"
     printf "%s\n" "WantedBy=timers.target"
@@ -781,7 +781,7 @@ if [ "$CONFIG_EXISTS" = 1 ]; then
 
 Installed. The existing frame source and settings in
   $CONFIG
-were left unchanged. The frame refreshes every 15 minutes.
+were left unchanged. The frame refreshes every 30 minutes.
 DONE
 else
 case "$MODE" in
@@ -789,7 +789,7 @@ case "$MODE" in
     cat <<DONE
 
 Installed. The frame mirrors birdnet.local on your network and refreshes every
-15 min, only when the birds change. Until the mic has heard its first bird it
+30 min, only when the birds change. Until the mic has heard its first bird it
 shows a plain title card. If the panel hangs upside down, set rotate = 270 in
 ~/.birdframe/config.toml.
 DONE
@@ -799,7 +799,7 @@ DONE
 
 Installed. The frame fetches its image from
   $IMAGE_URL
-and refreshes every 15 min, only when the birds change.
+and refreshes every 30 min, only when the birds change.
 DONE
     ;;
   birdweather)
@@ -810,7 +810,7 @@ DONE
       cat <<DONE
 
 Installed for BirdWeather station $STATION_ID. The frame renders that station's
-birds and refreshes every 15 min, only when its top birds change.
+birds and refreshes every 30 min, only when its top birds change.
 DONE
     else
       SOURCE_LABEL="the area near $ZIP"
@@ -819,7 +819,7 @@ DONE
       cat <<DONE
 
 Installed in BirdWeather ZIP mode for $ZIP. The frame renders the top birds near
-you and refreshes every 15 min, only when the local top birds change.
+you and refreshes every 30 min, only when the local top birds change.
 DONE
     fi
     # Surface drawable-species gaps and point at the matching generator mode.

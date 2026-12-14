@@ -1168,7 +1168,7 @@ class FrameInstallerSecurityTests(unittest.TestCase):
             "[Timer]\n"
             "OnActiveSec=2min\n"
             "OnBootSec=2min\n"
-            "OnUnitActiveSec=15min\n"
+            "OnUnitActiveSec=30min\n"
             "Persistent=true\n\n"
             "[Install]\n"
             "WantedBy=timers.target\n",
